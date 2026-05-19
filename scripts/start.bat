@@ -18,10 +18,25 @@ if errorlevel 1 (
 
 if not exist node_modules (
   call npm.cmd install
+  if errorlevel 1 (
+    echo 依赖安装失败。
+    pause
+    exit /b 1
+  )
 )
 
 if not exist frontend\node_modules (
   call npm.cmd --prefix frontend install
+  if errorlevel 1 (
+    echo 前端依赖安装失败。
+    pause
+    exit /b 1
+  )
 )
 
-call npm.cmd run dev
+call npm.cmd run start
+if errorlevel 1 (
+  echo 启动失败。
+  pause
+  exit /b 1
+)

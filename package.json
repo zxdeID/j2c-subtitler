@@ -8,7 +8,9 @@
     "build": "node scripts/build-frontend.cjs",
     "dev": "concurrently \"npm:dev:frontend\" \"npm:dev:electron\"",
     "dev:frontend": "npm --prefix frontend run dev",
-    "dev:electron": "wait-on http://127.0.0.1:5173 && electron ."
+    "dev:electron": "wait-on http://127.0.0.1:5173 && electron .",
+    "start": "node scripts/start-desktop.cjs",
+    "test:startup": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",
