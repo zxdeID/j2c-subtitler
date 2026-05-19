@@ -6,7 +6,7 @@
 
 **Architecture:** The backend exposes local APIs and owns durable task/config/subtitle/translation behavior. The frontend is an all-Chinese React workspace launched by Electron. Electron starts the backend process and serves the UI through Vite during source-mode startup.
 
-**Tech Stack:** Python 3, pytest, FastAPI-compatible backend modules, Electron, React, Vite, TypeScript, Windows batch startup.
+**Tech Stack:** Python 3, unittest, FastAPI-compatible backend modules, Electron, React, Vite, TypeScript, Windows batch startup.
 
 ---
 
@@ -51,7 +51,7 @@ def test_serialize_srt_writes_standard_blocks():
 
 - [ ] **Step 2: Run tests and verify they fail**
 
-Run: `python -m pytest backend/tests/test_srt.py -v`
+Run: `python -m unittest backend.tests.test_srt -v`
 Expected: import failure because `backend.app.subtitles.srt` does not exist.
 
 - [ ] **Step 3: Implement minimal SRT parser and serializer**
@@ -84,7 +84,7 @@ def serialize_srt(segments: list[SubtitleSegment]) -> str:
 
 - [ ] **Step 4: Run tests and verify they pass**
 
-Run: `python -m pytest backend/tests/test_srt.py -v`
+Run: `python -m unittest backend.tests.test_srt -v`
 Expected: 2 passed.
 
 - [ ] **Step 5: Commit**
@@ -115,7 +115,7 @@ def test_translate_segments_preserves_index_and_timestamps():
 
 - [ ] **Step 2: Run tests and verify they fail**
 
-Run: `python -m pytest backend/tests/test_translation_service.py -v`
+Run: `python -m unittest backend.tests.test_translation_service -v`
 Expected: import failure because translation modules do not exist.
 
 - [ ] **Step 3: Implement provider protocol and translation service**
@@ -161,7 +161,7 @@ def translate_segments(
 
 - [ ] **Step 4: Run tests and verify they pass**
 
-Run: `python -m pytest backend/tests/test_translation_service.py -v`
+Run: `python -m unittest backend.tests.test_translation_service -v`
 Expected: 1 passed.
 
 - [ ] **Step 5: Commit**
@@ -200,7 +200,7 @@ def test_queue_adds_multiple_files_as_waiting_tasks():
 
 - [ ] **Step 2: Run tests and verify they fail**
 
-Run: `python -m pytest backend/tests/test_settings.py backend/tests/test_task_queue.py -v`
+Run: `python -m unittest backend.tests.test_settings backend.tests.test_task_queue -v`
 Expected: import failures.
 
 - [ ] **Step 3: Implement minimal settings and queue**
@@ -258,7 +258,7 @@ class TaskQueue:
 
 - [ ] **Step 4: Run tests and verify they pass**
 
-Run: `python -m pytest backend/tests/test_settings.py backend/tests/test_task_queue.py -v`
+Run: `python -m unittest backend.tests.test_settings backend.tests.test_task_queue -v`
 Expected: 2 passed.
 
 - [ ] **Step 5: Commit**
@@ -292,7 +292,7 @@ def test_health_endpoint_returns_ok():
 
 - [ ] **Step 2: Run test and verify it fails**
 
-Run: `python -m pytest backend/tests/test_app.py -v`
+Run: `python -m unittest backend.tests.test_app -v`
 Expected: import failure because `backend.app.main` does not exist.
 
 - [ ] **Step 3: Implement FastAPI app and source startup files**
@@ -301,7 +301,7 @@ Implement `create_app()` with `/api/health`, `/api/settings`, and `/api/tasks` s
 
 - [ ] **Step 4: Run backend tests**
 
-Run: `python -m pytest backend/tests -v`
+Run: `python -m unittest discover backend/tests -v`
 Expected: all backend tests pass.
 
 - [ ] **Step 5: Commit**
