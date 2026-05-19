@@ -5,6 +5,9 @@ const sampleTasks = [
   { name: "sample-02.wav", status: "等待中", progress: 0 },
 ];
 
+const defaultPrompt =
+  "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略、不改写、不增删时间轴。";
+
 export function App() {
   return (
     <main className="app-shell">
@@ -50,17 +53,50 @@ export function App() {
 
         <section className="panel settings">
           <h2>翻译设置</h2>
-          <label>
-            翻译引擎
-            <select defaultValue="openai-compatible">
-              <option value="openai-compatible">OpenAI 兼容接口</option>
-              <option value="ollama">Ollama 本地模型</option>
-              <option value="deepseek">DeepSeek</option>
-            </select>
-          </label>
-          <label>
+          <div className="settings-grid">
+            <label>
+              翻译引擎
+              <select defaultValue="openai-compatible">
+                <option value="openai-compatible">OpenAI 兼容接口</option>
+                <option value="ollama">Ollama 本地模型</option>
+                <option value="deepseek">DeepSeek</option>
+              </select>
+            </label>
+            <label>
+              Base URL
+              <input
+                type="url"
+                placeholder="https://api.openai.com/v1 或 http://127.0.0.1:11434/v1"
+              />
+            </label>
+            <label>
+              API Key
+              <input type="password" placeholder="云厂商密钥，本地模型可留空" />
+            </label>
+            <label>
+              模型名称
+              <input type="text" placeholder="gpt-4.1-mini / deepseek-chat / qwen2.5" />
+            </label>
+            <label>
+              目标语言
+              <input type="text" defaultValue="简体中文" />
+            </label>
+            <label>
+              温度
+              <input type="number" min="0" max="2" step="0.1" defaultValue="0.2" />
+            </label>
+            <label>
+              批量大小
+              <input type="number" min="1" max="100" defaultValue="20" />
+            </label>
+            <label>
+              请求超时
+              <input type="number" min="5" max="600" defaultValue="120" />
+            </label>
+          </div>
+          <label className="prompt-field">
             系统提示词
-            <textarea defaultValue="请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不增删时间轴。" />
+            <textarea defaultValue={defaultPrompt} />
           </label>
         </section>
       </section>
