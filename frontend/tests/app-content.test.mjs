@@ -15,3 +15,9 @@ test("translation settings can be saved to backend", () => {
   assert.ok(appSource.includes("fetch("), "missing backend settings request");
   assert.ok(appSource.includes("/api/settings"), "missing settings API endpoint");
 });
+
+test("add files submits selected media paths to task queue", () => {
+  assert.ok(appSource.includes("selectMediaFiles"), "missing Electron media file selector call");
+  assert.ok(appSource.includes("/api/tasks"), "missing task queue API endpoint");
+  assert.ok(appSource.includes("setTasks"), "missing task list state update");
+});

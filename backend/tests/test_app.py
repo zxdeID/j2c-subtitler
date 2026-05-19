@@ -37,6 +37,14 @@ class AppTests(unittest.TestCase):
             self.assertEqual(response["api_base_url"], "https://api.deepseek.com/v1")
             self.assertEqual(app.handle_request("GET", "/api/settings")["translation_model"], "deepseek-chat")
 
+    def test_post_tasks_adds_multiple_files_to_queue(self):
+        app = create_app()
+
+        response = app.handle_request("POST", "/api/tasks", {"paths": ["a.mp4", "b.wav"]})
+
+        self.assertEqual([task["source_path"] for task in response], ["a.mp4", "b.wav"])
+        self.assertEqual([task["status"] for task in app.handle_request("GET", "/api/tasks")], ["waiting", "waiting"])
+
 
 if __name__ == "__main__":
     unittest.main()

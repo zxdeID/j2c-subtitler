@@ -1,9 +1,20 @@
 import React, { useState } from "react";
 
-const sampleTasks = [
-  { name: "sample-01.mp4", status: "等待中", progress: 0 },
-  { name: "sample-02.wav", status: "等待中", progress: 0 },
-];
+type TaskRecord = {
+  id: string;
+  source_path: string;
+  status: string;
+  progress: number;
+  stage: string;
+};
+
+declare global {
+  interface Window {
+    translateFlow?: {
+      selectMediaFiles: () => Promise<string[]>;
+    };
+  }
+}
 
 const defaultPrompt =
   "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略、不改写、不增删时间轴。";
@@ -23,8 +34,10 @@ const defaultSettings = {
 type SettingsKey = keyof typeof defaultSettings;
 
 export function App() {
+  const [tasks, setTasks] = useState<TaskRecord[]>([]);
   const [settings, setSettings] = useState(defaultSettings);
   const [saveStatus, setSaveStatus] = useState("尚未保存");
+  const [taskStatus, setTaskStatus] = useState("尚未添加任务");
 
   function updateSetting(key: SettingsKey, value: string) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -51,6 +64,34 @@ export function App() {
     setSaveStatus("设置已保存");
   }
 
+  async function addFiles() {
+    if (!window.translateFlow?.selectMediaFiles) {
+      setTaskStatus("请在桌面应用中使用文件选择");
+      return;
+    }
+
+    const paths = await window.translateFlow.selectMediaFiles();
+    if (paths.length === 0) {
+      setTaskStatus("未选择文件");
+      return;
+    }
+
+    const response = await fetch("http://127.0.0.1:8765/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths }),
+    });
+
+    if (!response.ok) {
+      setTaskStatus("添加任务失败，请检查后端服务");
+      return;
+    }
+
+    const createdTasks = (await response.json()) as TaskRecord[];
+    setTasks((current) => [...current, ...createdTasks]);
+    setTaskStatus(`已添加 ${createdTasks.length} 个任务`);
+  }
+
   return (
     <main className="app-shell">
       <section className="toolbar">
@@ -58,17 +99,23 @@ export function App() {
           <h1>日语音视频转录与翻译</h1>
           <p>批量添加媒体文件，生成日语字幕并翻译为简体中文。</p>
         </div>
-        <button type="button">添加文件</button>
+        <button type="button" onClick={addFiles}>
+          添加文件
+        </button>
       </section>
 
       <section className="workspace">
         <aside className="panel">
-          <h2>任务队列</h2>
+          <div className="section-title-row">
+            <h2>任务队列</h2>
+            <span>{taskStatus}</span>
+          </div>
           <div className="task-list">
-            {sampleTasks.map((task) => (
-              <article className="task-item" key={task.name}>
-                <strong>{task.name}</strong>
-                <span>{task.status}</span>
+            {tasks.length === 0 && <p className="empty-state">还没有任务，请先添加音频或视频文件。</p>}
+            {tasks.map((task) => (
+              <article className="task-item" key={task.id}>
+                <strong>{task.source_path}</strong>
+                <span>{task.stage}</span>
                 <progress value={task.progress} max={100} />
               </article>
             ))}

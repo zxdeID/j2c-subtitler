@@ -58,4 +58,11 @@ def create_app(
     def list_tasks(_payload=None):
         return [asdict(task) for task in task_queue.list_tasks()]
 
+    @app.route("POST", "/api/tasks")
+    def post_tasks(payload=None):
+        if not isinstance(payload, dict) or not isinstance(payload.get("paths"), list):
+            raise ValueError("task payload must include a paths array")
+        tasks = task_queue.add_files([str(path) for path in payload["paths"]])
+        return [asdict(task) for task in tasks]
+
     return app

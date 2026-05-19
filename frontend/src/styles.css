@@ -81,6 +81,11 @@ button {
   gap: 10px;
 }
 
+.empty-state {
+  color: #52616f;
+  margin: 0;
+}
+
 .task-item {
   border: 1px solid #d9e2ec;
   border-radius: 6px;

@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const { spawn } = require("child_process");
 const path = require("path");
 
@@ -21,6 +21,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, "preload.js"),
     },
   });
 
@@ -28,6 +29,22 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  ipcMain.handle("select-media-files", async () => {
+    const result = await dialog.showOpenDialog({
+      title: "选择日语音频或视频文件",
+      properties: ["openFile", "multiSelections"],
+      filters: [
+        {
+          name: "音视频文件",
+          extensions: ["mp4", "mkv", "mov", "avi", "mp3", "wav", "m4a", "flac", "aac"],
+        },
+        { name: "所有文件", extensions: ["*"] },
+      ],
+    });
+
+    return result.canceled ? [] : result.filePaths;
+  });
+
   startBackend();
   createWindow();
 });
