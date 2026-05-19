@@ -92,6 +92,34 @@ export function App() {
     setTaskStatus(`已添加 ${createdTasks.length} 个任务`);
   }
 
+  async function startQueue() {
+    if (tasks.length === 0) {
+      setTaskStatus("没有可运行的任务");
+      return;
+    }
+
+    setTaskStatus("正在启动队列...");
+    const response = await fetch("http://127.0.0.1:8765/api/tasks/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    if (!response.ok) {
+      setTaskStatus("启动队列失败，请检查后端服务");
+      return;
+    }
+
+    const updatedTasks = (await response.json()) as TaskRecord[];
+    setTasks(updatedTasks);
+    const failedCount = updatedTasks.filter((task) => task.status === "failed").length;
+    setTaskStatus(
+      failedCount > 0
+        ? `队列已响应，${failedCount} 个任务等待识别模块接入`
+        : "队列已启动",
+    );
+  }
+
   return (
     <main className="app-shell">
       <section className="toolbar">
@@ -121,7 +149,9 @@ export function App() {
             ))}
           </div>
           <div className="actions">
-            <button type="button">开始队列</button>
+            <button type="button" onClick={startQueue}>
+              开始队列
+            </button>
             <button type="button">清空已完成</button>
           </div>
         </aside>

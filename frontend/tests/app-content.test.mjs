@@ -21,3 +21,9 @@ test("add files submits selected media paths to task queue", () => {
   assert.ok(appSource.includes("/api/tasks"), "missing task queue API endpoint");
   assert.ok(appSource.includes("setTasks"), "missing task list state update");
 });
+
+test("start queue button calls backend start endpoint", () => {
+  assert.ok(appSource.includes("startQueue"), "missing start queue handler");
+  assert.ok(appSource.includes("/api/tasks/start"), "missing start queue API endpoint");
+  assert.ok(appSource.includes("开始队列"), "missing start queue button");
+});

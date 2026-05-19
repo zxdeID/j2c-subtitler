@@ -45,6 +45,15 @@ class AppTests(unittest.TestCase):
         self.assertEqual([task["source_path"] for task in response], ["a.mp4", "b.wav"])
         self.assertEqual([task["status"] for task in app.handle_request("GET", "/api/tasks")], ["waiting", "waiting"])
 
+    def test_post_tasks_start_returns_updated_queue(self):
+        app = create_app()
+        app.handle_request("POST", "/api/tasks", {"paths": ["a.mp4"]})
+
+        response = app.handle_request("POST", "/api/tasks/start", {})
+
+        self.assertEqual(response[0]["status"], "failed")
+        self.assertEqual(response[0]["stage"], "识别模块未接入")
+
 
 if __name__ == "__main__":
     unittest.main()

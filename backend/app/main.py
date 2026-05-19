@@ -65,4 +65,8 @@ def create_app(
         tasks = task_queue.add_files([str(path) for path in payload["paths"]])
         return [asdict(task) for task in tasks]
 
+    @app.route("POST", "/api/tasks/start")
+    def start_tasks(_payload=None):
+        return [asdict(task) for task in task_queue.start_queue()]
+
     return app

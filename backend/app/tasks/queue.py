@@ -27,3 +27,11 @@ class TaskQueue:
 
     def list_tasks(self) -> list[TaskRecord]:
         return list(self._tasks)
+
+    def start_queue(self) -> list[TaskRecord]:
+        for task in self._tasks:
+            if task.status == "waiting":
+                task.status = "failed"
+                task.stage = "识别模块未接入"
+                task.error = "当前版本尚未接入 faster-whisper/ffmpeg 执行模块"
+        return self.list_tasks()
