@@ -1,0 +1,53 @@
+from dataclasses import asdict
+from pathlib import Path
+from typing import Callable
+
+from backend.app.config.settings import AppSettings, load_settings, save_settings
+from backend.app.tasks.queue import TaskQueue
+
+
+class LocalApiApp:
+    def __init__(self):
+        self._routes: dict[tuple[str, str], Callable[[], object]] = {}
+
+    def route(self, method: str, path: str):
+        def register(handler: Callable[[], object]):
+            self._routes[(method.upper(), path)] = handler
+            return handler
+
+        return register
+
+    def handle_request(self, method: str, path: str) -> object:
+        handler = self._routes.get((method.upper(), path))
+        if handler is None:
+            raise KeyError(f"No route registered for {method.upper()} {path}")
+        return handler()
+
+
+def create_app(
+    config_path: Path | None = None,
+    queue: TaskQueue | None = None,
+) -> LocalApiApp:
+    app = LocalApiApp()
+    settings_path = config_path or Path("data/config.json")
+    task_queue = queue or TaskQueue()
+
+    @app.route("GET", "/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.route("GET", "/api/settings")
+    def get_settings():
+        return asdict(load_settings(settings_path))
+
+    @app.route("POST", "/api/settings/default")
+    def save_default_settings():
+        settings = AppSettings()
+        save_settings(settings_path, settings)
+        return asdict(settings)
+
+    @app.route("GET", "/api/tasks")
+    def list_tasks():
+        return [asdict(task) for task in task_queue.list_tasks()]
+
+    return app
