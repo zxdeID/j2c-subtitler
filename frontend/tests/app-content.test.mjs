@@ -9,3 +9,9 @@ test("translation settings expose provider configuration fields", () => {
     assert.ok(appSource.includes(label), `missing settings field: ${label}`);
   }
 });
+
+test("translation settings can be saved to backend", () => {
+  assert.ok(appSource.includes("保存设置"), "missing save settings button");
+  assert.ok(appSource.includes("fetch("), "missing backend settings request");
+  assert.ok(appSource.includes("/api/settings"), "missing settings API endpoint");
+});

@@ -10,6 +10,33 @@ class AppTests(unittest.TestCase):
 
         self.assertEqual(response, {"status": "ok"})
 
+    def test_post_settings_saves_provider_configuration(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.json"
+            app = create_app(config_path=config_path)
+
+            response = app.handle_request(
+                "POST",
+                "/api/settings",
+                {
+                    "translation_provider": "deepseek",
+                    "api_base_url": "https://api.deepseek.com/v1",
+                    "api_key": "sk-test",
+                    "translation_model": "deepseek-chat",
+                    "target_language": "简体中文",
+                    "temperature": 0.2,
+                    "batch_size": 20,
+                    "request_timeout": 120,
+                    "system_prompt": "忠实翻译",
+                },
+            )
+
+            self.assertEqual(response["api_base_url"], "https://api.deepseek.com/v1")
+            self.assertEqual(app.handle_request("GET", "/api/settings")["translation_model"], "deepseek-chat")
+
 
 if __name__ == "__main__":
     unittest.main()

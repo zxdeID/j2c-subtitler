@@ -13,6 +13,9 @@ class AppSettings:
     translation_model: str = ""
     api_base_url: str = ""
     api_key: str = ""
+    temperature: float = 0.2
+    batch_size: int = 20
+    request_timeout: int = 120
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
 
 

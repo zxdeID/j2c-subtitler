@@ -65,6 +65,17 @@ button {
   margin: 0 0 14px;
 }
 
+.section-title-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.section-title-row span {
+  color: #52616f;
+  font-size: 13px;
+}
+
 .task-list {
   display: grid;
   gap: 10px;

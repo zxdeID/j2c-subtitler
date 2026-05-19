@@ -8,6 +8,8 @@ class ServerTests(unittest.TestCase):
         handler = build_handler()
 
         self.assertTrue(hasattr(handler, "do_GET"))
+        self.assertTrue(hasattr(handler, "do_POST"))
+        self.assertTrue(hasattr(handler, "do_OPTIONS"))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ from backend.app.tasks.queue import TaskQueue
 
 class LocalApiApp:
     def __init__(self):
-        self._routes: dict[tuple[str, str], Callable[[], object]] = {}
+        self._routes: dict[tuple[str, str], Callable[[object | None], object]] = {}
 
     def route(self, method: str, path: str):
         def register(handler: Callable[[], object]):
@@ -17,11 +17,11 @@ class LocalApiApp:
 
         return register
 
-    def handle_request(self, method: str, path: str) -> object:
+    def handle_request(self, method: str, path: str, payload: object | None = None) -> object:
         handler = self._routes.get((method.upper(), path))
         if handler is None:
             raise KeyError(f"No route registered for {method.upper()} {path}")
-        return handler()
+        return handler(payload)
 
 
 def create_app(
@@ -33,21 +33,29 @@ def create_app(
     task_queue = queue or TaskQueue()
 
     @app.route("GET", "/api/health")
-    def health():
+    def health(_payload=None):
         return {"status": "ok"}
 
     @app.route("GET", "/api/settings")
-    def get_settings():
+    def get_settings(_payload=None):
         return asdict(load_settings(settings_path))
 
     @app.route("POST", "/api/settings/default")
-    def save_default_settings():
+    def save_default_settings(_payload=None):
         settings = AppSettings()
         save_settings(settings_path, settings)
         return asdict(settings)
 
+    @app.route("POST", "/api/settings")
+    def post_settings(payload=None):
+        if not isinstance(payload, dict):
+            raise ValueError("settings payload must be an object")
+        settings = AppSettings(**payload)
+        save_settings(settings_path, settings)
+        return asdict(settings)
+
     @app.route("GET", "/api/tasks")
-    def list_tasks():
+    def list_tasks(_payload=None):
         return [asdict(task) for task in task_queue.list_tasks()]
 
     return app
