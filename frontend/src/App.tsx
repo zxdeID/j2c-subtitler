@@ -1,3 +1,5 @@
+import React from "react";
+
 const sampleTasks = [
   { name: "sample-01.mp4", status: "等待中", progress: 0 },
   { name: "sample-02.wav", status: "等待中", progress: 0 },
