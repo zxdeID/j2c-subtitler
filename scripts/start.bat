@@ -4,14 +4,14 @@ cd /d "%~dp0\.."
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo 未检测到 Node.js，请先安装 Node.js。
+  echo Node.js was not found. Please install Node.js first.
   pause
   exit /b 1
 )
 
 where python >nul 2>nul
 if errorlevel 1 (
-  echo 未检测到 Python，请先安装 Python 3。
+  echo Python was not found. Please install Python 3 first.
   pause
   exit /b 1
 )
@@ -19,7 +19,7 @@ if errorlevel 1 (
 if not exist node_modules (
   call npm.cmd install
   if errorlevel 1 (
-    echo 依赖安装失败。
+    echo Dependency installation failed.
     pause
     exit /b 1
   )
@@ -28,7 +28,7 @@ if not exist node_modules (
 if not exist frontend\node_modules (
   call npm.cmd --prefix frontend install
   if errorlevel 1 (
-    echo 前端依赖安装失败。
+    echo Frontend dependency installation failed.
     pause
     exit /b 1
   )
@@ -36,7 +36,7 @@ if not exist frontend\node_modules (
 
 call npm.cmd run start
 if errorlevel 1 (
-  echo 启动失败。
+  echo Startup failed.
   pause
   exit /b 1
 )

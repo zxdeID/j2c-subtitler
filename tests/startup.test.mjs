@@ -3,9 +3,16 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-const startBat = readFileSync(new URL("../scripts/start.bat", import.meta.url), "utf8");
+const startBatBytes = readFileSync(new URL("../scripts/start.bat", import.meta.url));
+const startBat = startBatBytes.toString("ascii");
 
 test("windows one-click script uses production startup command", () => {
   assert.equal(packageJson.scripts.start, "node scripts/start-desktop.cjs");
   assert.match(startBat, /npm\.cmd run start/);
+});
+
+test("windows one-click script is ascii with crlf line endings", () => {
+  assert.ok([...startBatBytes].every((byte) => byte < 128), "start.bat must stay ASCII for cmd.exe");
+  assert.ok(startBat.includes("\r\n"), "start.bat must use CRLF line endings");
+  assert.doesNotMatch(startBat, /[^\r]\n/, "start.bat must not contain bare LF line endings");
 });
