@@ -6,6 +6,8 @@ type TaskRecord = {
   status: string;
   progress: number;
   stage: string;
+  ja_srt_path: string | null;
+  translated_srt_path: string | null;
   error: string | null;
 };
 
@@ -37,8 +39,10 @@ declare global {
   }
 }
 
+const apiBase = "http://127.0.0.1:8765";
+
 const defaultPrompt =
-  "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略、不改写、不增删时间轴。";
+  "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略，不改写，不增删时间轴。";
 
 const defaultSettings: SettingsForm = {
   translation_provider: "openai-compatible",
@@ -69,14 +73,14 @@ export function App() {
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
   const [settings, setSettings] = useState<SettingsForm>(defaultSettings);
   const [saveStatus, setSaveStatus] = useState("正在读取设置...");
-  const [taskStatus, setTaskStatus] = useState("尚未添加任务");
+  const [taskStatus, setTaskStatus] = useState("等待添加任务");
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadSettings() {
       try {
-        const response = await fetch("http://127.0.0.1:8765/api/settings");
+        const response = await fetch(`${apiBase}/api/settings`);
         if (!response.ok) {
           setSaveStatus("读取设置失败");
           return;
@@ -88,16 +92,28 @@ export function App() {
         }
       } catch {
         if (!cancelled) {
-          setSaveStatus("读取设置失败，请检查后端服务");
+          setSaveStatus("读取设置失败，请确认后端已启动");
         }
       }
     }
 
-    loadSettings();
+    void loadSettings();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!tasks.some((task) => task.status === "running")) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      void refreshTasks();
+    }, 1500);
+
+    return () => window.clearInterval(timer);
+  }, [tasks]);
 
   function updateSetting(key: SettingsKey, value: string) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -105,7 +121,7 @@ export function App() {
 
   async function saveSettings() {
     setSaveStatus("正在保存...");
-    const response = await fetch("http://127.0.0.1:8765/api/settings", {
+    const response = await fetch(`${apiBase}/api/settings`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -117,7 +133,7 @@ export function App() {
     });
 
     if (!response.ok) {
-      setSaveStatus("保存失败，请检查后端服务");
+      setSaveStatus("保存失败，请确认后端已启动");
       return;
     }
 
@@ -128,7 +144,7 @@ export function App() {
 
   async function addFiles() {
     if (!window.translateFlow?.selectMediaFiles) {
-      setTaskStatus("请在桌面应用中使用文件选择");
+      setTaskStatus("请在桌面应用窗口中选择文件");
       return;
     }
 
@@ -138,14 +154,14 @@ export function App() {
       return;
     }
 
-    const response = await fetch("http://127.0.0.1:8765/api/tasks", {
+    const response = await fetch(`${apiBase}/api/tasks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paths }),
     });
 
     if (!response.ok) {
-      setTaskStatus("添加任务失败，请检查后端服务");
+      setTaskStatus("添加任务失败，请确认后端已启动");
       return;
     }
 
@@ -156,26 +172,52 @@ export function App() {
 
   async function startQueue() {
     if (tasks.length === 0) {
-      setTaskStatus("没有可运行的任务");
+      setTaskStatus("请先添加任务");
       return;
     }
 
-    setTaskStatus("正在启动队列...");
-    const response = await fetch("http://127.0.0.1:8765/api/tasks/start", {
+    setTaskStatus("已提交后台任务，正在转录，首次运行可能需要下载模型...");
+    const response = await fetch(`${apiBase}/api/tasks/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
 
     if (!response.ok) {
-      setTaskStatus("启动队列失败，请检查后端服务");
+      setTaskStatus("启动队列失败，请确认后端已启动");
       return;
     }
 
     const updatedTasks = (await response.json()) as TaskRecord[];
     setTasks(updatedTasks);
+    await handleTaskRefresh(updatedTasks);
+  }
+
+  async function refreshTasks() {
+    const response = await fetch(`${apiBase}/api/tasks`);
+    if (!response.ok) {
+      setTaskStatus("刷新任务状态失败，请确认后端仍在运行");
+      return;
+    }
+    const updatedTasks = (await response.json()) as TaskRecord[];
+    setTasks(updatedTasks);
+    await handleTaskRefresh(updatedTasks);
+  }
+
+  async function handleTaskRefresh(updatedTasks: TaskRecord[]) {
+    const runningCount = updatedTasks.filter((task) => task.status === "running").length;
     const failedCount = updatedTasks.filter((task) => task.status === "failed").length;
-    setTaskStatus(failedCount > 0 ? `队列已响应，${failedCount} 个任务执行失败` : "队列已启动");
+    if (runningCount > 0) {
+      setTaskStatus(`后台运行中，${runningCount} 个任务正在处理`);
+      return;
+    }
+    if (failedCount > 0) {
+      setTaskStatus(`队列已停止，${failedCount} 个任务失败，请查看错误信息`);
+      return;
+    }
+    if (updatedTasks.some((task) => task.status === "completed")) {
+      setTaskStatus("队列已完成");
+    }
     const previewTask = updatedTasks.find((task) => task.translated_srt_path);
     if (previewTask) {
       await loadPreview(previewTask.id);
@@ -183,7 +225,7 @@ export function App() {
   }
 
   async function loadPreview(taskId: string) {
-    const response = await fetch("http://127.0.0.1:8765/api/tasks/preview", {
+    const response = await fetch(`${apiBase}/api/tasks/preview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ task_id: taskId }),
@@ -212,7 +254,7 @@ export function App() {
             <span>{taskStatus}</span>
           </div>
           <div className="task-list">
-            {tasks.length === 0 && <p className="empty-state">还没有任务，请先添加音频或视频文件。</p>}
+            {tasks.length === 0 && <p className="empty-state">还没有任务，请点击添加文件。</p>}
             {tasks.map((task) => (
               <article className="task-item" key={task.id}>
                 <strong>{task.source_path}</strong>
@@ -285,7 +327,7 @@ export function App() {
                 type="password"
                 value={settings.api_key}
                 onChange={(event) => updateSetting("api_key", event.target.value)}
-                placeholder="云厂商密钥，本地模型可留空"
+                placeholder="本地模型可留空"
               />
             </label>
             <label>

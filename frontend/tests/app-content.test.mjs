@@ -18,10 +18,8 @@ test("翻译设置可以保存到后端", () => {
 
 test("翻译设置会在启动时从后端加载", () => {
   assert.ok(appSource.includes("useEffect"), "缺少启动加载设置的 effect");
-  assert.ok(
-    appSource.includes('fetch("http://127.0.0.1:8765/api/settings")'),
-    "缺少设置加载请求",
-  );
+  assert.ok(appSource.includes("apiBase"), "缺少统一后端地址");
+  assert.ok(appSource.includes("/api/settings"), "缺少设置加载请求");
   assert.ok(appSource.includes("setSettings"), "缺少设置状态回填");
 });
 
@@ -34,6 +32,8 @@ test("添加文件会把媒体路径提交到任务队列", () => {
 test("开始队列按钮会调用后端启动接口", () => {
   assert.ok(appSource.includes("startQueue"), "缺少开始队列处理函数");
   assert.ok(appSource.includes("/api/tasks/start"), "缺少开始队列 API 地址");
+  assert.ok(appSource.includes("refreshTasks"), "缺少运行中任务轮询刷新");
+  assert.ok(appSource.includes("setInterval"), "缺少轮询定时器");
   assert.ok(appSource.includes("/api/tasks/preview"), "缺少字幕预览 API 地址");
   assert.ok(appSource.includes("setPreviewRows"), "缺少字幕预览状态更新");
   assert.ok(appSource.includes("开始队列"), "缺少开始队列按钮");

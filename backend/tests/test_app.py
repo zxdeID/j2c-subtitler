@@ -1,4 +1,5 @@
 import unittest
+from threading import Event
 
 from backend.app.main import create_app
 from backend.app.tasks.queue import TaskQueue
@@ -20,6 +21,17 @@ class PreviewRunner:
             ja_srt_path=str(ja_path),
             translated_srt_path=str(zh_path),
         )
+
+
+class WaitingRunner:
+    def __init__(self):
+        self.started = Event()
+        self.release = Event()
+
+    def run(self, source_path: str) -> TaskExecutionResult:
+        self.started.set()
+        self.release.wait(timeout=2)
+        return TaskExecutionResult(stage="已完成", progress=100)
 
 
 class AppTests(unittest.TestCase):
@@ -70,8 +82,20 @@ class AppTests(unittest.TestCase):
 
         response = app.handle_request("POST", "/api/tasks/start", {})
 
-        self.assertEqual(response[0]["status"], "failed")
-        self.assertEqual(response[0]["stage"], "执行失败")
+        self.assertEqual(response[0]["status"], "running")
+
+    def test_post_tasks_start_returns_running_state_without_waiting_for_finish(self):
+        runner = WaitingRunner()
+        queue = TaskQueue(runner=runner)
+        app = create_app(queue=queue)
+        app.handle_request("POST", "/api/tasks", {"paths": ["a.mp4"]})
+
+        response = app.handle_request("POST", "/api/tasks/start", {})
+
+        self.assertTrue(runner.started.wait(timeout=1))
+        self.assertEqual(response[0]["status"], "running")
+        runner.release.set()
+        queue.wait_until_idle(timeout=2)
 
     def test_post_task_preview_returns_aligned_subtitles(self):
         from pathlib import Path
@@ -82,6 +106,7 @@ class AppTests(unittest.TestCase):
             app = create_app(queue=queue)
             created = app.handle_request("POST", "/api/tasks", {"paths": ["a.mp4"]})
             app.handle_request("POST", "/api/tasks/start", {})
+            queue.wait_until_idle(timeout=2)
 
             response = app.handle_request("POST", "/api/tasks/preview", {"task_id": created[0]["id"]})
 

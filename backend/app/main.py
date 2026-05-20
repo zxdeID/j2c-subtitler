@@ -68,7 +68,7 @@ def create_app(
 
     @app.route("POST", "/api/tasks/start")
     def start_tasks(_payload=None):
-        return [asdict(task) for task in task_queue.start_queue()]
+        return [asdict(task) for task in task_queue.start_queue_async()]
 
     @app.route("POST", "/api/tasks/preview")
     def preview_task(payload=None):

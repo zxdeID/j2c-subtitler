@@ -1,6 +1,7 @@
 import unittest
+from threading import Event
 
-from backend.app.tasks.runner import TaskExecutionResult
+from backend.app.tasks.runner import DependencyCheck, MediaTranscriptionRunner, TaskExecutionResult
 from backend.app.tasks.queue import TaskQueue
 
 
@@ -19,6 +20,17 @@ class SrtRunner:
         )
 
 
+class WaitingRunner:
+    def __init__(self):
+        self.started = Event()
+        self.release = Event()
+
+    def run(self, source_path: str) -> TaskExecutionResult:
+        self.started.set()
+        self.release.wait(timeout=2)
+        return TaskExecutionResult(stage="已完成", progress=100)
+
+
 class TaskQueueTests(unittest.TestCase):
     def test_queue_adds_multiple_files_as_waiting_tasks(self):
         queue = TaskQueue()
@@ -29,7 +41,14 @@ class TaskQueueTests(unittest.TestCase):
         self.assertEqual([task.source_path for task in tasks], ["a.mp4", "b.wav"])
 
     def test_start_queue_marks_waiting_tasks_blocked_until_asr_is_connected(self):
-        queue = TaskQueue()
+        runner = MediaTranscriptionRunner(
+            dependency_check=DependencyCheck(
+                ffmpeg_path=None,
+                has_faster_whisper=False,
+                has_whisper=False,
+            )
+        )
+        queue = TaskQueue(runner=runner)
         queue.add_files(["a.mp4"])
 
         tasks = queue.start_queue()
@@ -58,6 +77,20 @@ class TaskQueueTests(unittest.TestCase):
 
         self.assertEqual(tasks[0].ja_srt_path, "out.ja.srt")
         self.assertEqual(tasks[0].translated_srt_path, "out.zh-Hans.srt")
+
+    def test_start_queue_async_returns_running_task_before_work_finishes(self):
+        runner = WaitingRunner()
+        queue = TaskQueue(runner=runner)
+        queue.add_files(["a.mp4"])
+
+        tasks = queue.start_queue_async()
+
+        self.assertTrue(runner.started.wait(timeout=1))
+        self.assertEqual(tasks[0].status, "running")
+        self.assertEqual(tasks[0].progress, 5)
+        runner.release.set()
+        queue.wait_until_idle(timeout=2)
+        self.assertEqual(queue.list_tasks()[0].status, "completed")
 
 
 if __name__ == "__main__":
