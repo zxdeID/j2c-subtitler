@@ -28,12 +28,14 @@ class MissingAsrRunner:
 class DependencyCheck:
     ffmpeg_path: str | None
     has_faster_whisper: bool
+    has_whisper: bool
 
 
 def check_dependencies() -> DependencyCheck:
     return DependencyCheck(
         ffmpeg_path=shutil.which("ffmpeg"),
         has_faster_whisper=importlib.util.find_spec("faster_whisper") is not None,
+        has_whisper=importlib.util.find_spec("whisper") is not None,
     )
 
 
@@ -52,8 +54,8 @@ class MediaTranscriptionRunner:
         dependencies = self.dependency_check or check_dependencies()
         if not dependencies.ffmpeg_path:
             raise RuntimeError("未检测到 ffmpeg，请先安装或配置 ffmpeg")
-        if not dependencies.has_faster_whisper:
-            raise RuntimeError("未检测到 faster-whisper，请先安装 Python 依赖")
+        if not dependencies.has_faster_whisper and not dependencies.has_whisper:
+            raise RuntimeError("未检测到 faster-whisper 或 openai-whisper，请先安装任意一种 Python 依赖")
         source = Path(source_path)
         if not source.exists():
             raise RuntimeError(f"源文件不存在：{source_path}")
@@ -78,6 +80,17 @@ class MediaTranscriptionRunner:
         if self.transcriber:
             return self.transcriber(source_path)
 
+        if self.select_backend() == "faster-whisper":
+            return self._transcribe_with_faster_whisper(source_path)
+        return self._transcribe_with_openai_whisper(source_path)
+
+    def select_backend(self) -> str:
+        dependencies = self.dependency_check or check_dependencies()
+        if dependencies.has_faster_whisper:
+            return "faster-whisper"
+        return "openai-whisper"
+
+    def _transcribe_with_faster_whisper(self, source_path: str) -> list[dict[str, object]]:
         from faster_whisper import WhisperModel
 
         model = WhisperModel("base", device="auto", compute_type="auto")
@@ -85,6 +98,16 @@ class MediaTranscriptionRunner:
         return [
             {"start": segment.start, "end": segment.end, "text": segment.text}
             for segment in segments
+        ]
+
+    def _transcribe_with_openai_whisper(self, source_path: str) -> list[dict[str, object]]:
+        import whisper
+
+        model = whisper.load_model("base")
+        result = model.transcribe(source_path, language="ja")
+        return [
+            {"start": segment["start"], "end": segment["end"], "text": segment["text"]}
+            for segment in result["segments"]
         ]
 
 
