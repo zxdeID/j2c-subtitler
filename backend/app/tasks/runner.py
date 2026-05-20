@@ -5,6 +5,9 @@ import shutil
 from typing import Callable, Protocol
 
 from backend.app.subtitles.srt import SubtitleSegment, serialize_srt
+from backend.app.translation.providers import OpenAICompatibleTranslationProvider, TranslationProvider
+from backend.app.translation.service import translate_segments
+from backend.app.config.settings import AppSettings, load_settings
 
 
 @dataclass(frozen=True)
@@ -12,6 +15,7 @@ class TaskExecutionResult:
     stage: str
     progress: int
     ja_srt_path: str | None = None
+    translated_srt_path: str | None = None
 
 
 class TaskRunner(Protocol):
@@ -45,10 +49,14 @@ class MediaTranscriptionRunner:
         dependency_check: DependencyCheck | None = None,
         output_dir: Path = Path("data/outputs"),
         transcriber: Callable[[str], list[dict[str, object]]] | None = None,
+        translation_provider: TranslationProvider | None = None,
+        settings_path: Path = Path("data/config.json"),
     ):
         self.dependency_check = dependency_check
         self.output_dir = output_dir
         self.transcriber = transcriber
+        self.translation_provider = translation_provider
+        self.settings_path = settings_path
 
     def run(self, source_path: str) -> TaskExecutionResult:
         dependencies = self.dependency_check or check_dependencies()
@@ -74,7 +82,34 @@ class MediaTranscriptionRunner:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         ja_srt_path = self.output_dir / f"{source.stem}.ja.srt"
         ja_srt_path.write_text(serialize_srt(srt_segments), encoding="utf-8")
-        return TaskExecutionResult(stage="日语字幕已生成", progress=60, ja_srt_path=str(ja_srt_path))
+        settings = load_settings(self.settings_path)
+        provider = self.translation_provider or self._build_translation_provider(settings)
+        translated_segments = translate_segments(
+            srt_segments,
+            provider,
+            target_language=settings.target_language,
+            system_prompt=settings.system_prompt,
+            batch_size=settings.batch_size,
+        )
+        translated_srt_path = self.output_dir / f"{source.stem}.zh-Hans.srt"
+        translated_srt_path.write_text(serialize_srt(translated_segments), encoding="utf-8")
+        return TaskExecutionResult(
+            stage="中文字幕已生成",
+            progress=100,
+            ja_srt_path=str(ja_srt_path),
+            translated_srt_path=str(translated_srt_path),
+        )
+
+    def _build_translation_provider(self, settings: AppSettings) -> TranslationProvider:
+        if not settings.api_base_url or not settings.translation_model:
+            raise RuntimeError("请先保存大模型 Base URL 和模型名称")
+        return OpenAICompatibleTranslationProvider(
+            base_url=settings.api_base_url,
+            api_key=settings.api_key,
+            model=settings.translation_model,
+            temperature=settings.temperature,
+            timeout=settings.request_timeout,
+        )
 
     def _transcribe(self, source_path: str) -> list[dict[str, object]]:
         if self.transcriber:

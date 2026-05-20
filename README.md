@@ -58,9 +58,15 @@ pip install -r backend\requirements-openai-whisper.txt
 - 时间轴保持的翻译服务基础
 - OpenAI-compatible 翻译接口封装
 - Whisper 后端可选检测
-
-仍在推进：
-
 - 完整音视频转录执行链路
 - 自动翻译生成中文字幕文件
 - 字幕预览与保存的完整闭环
+
+## 使用前准备
+
+真实转录需要在本机安装 FFmpeg，并至少安装一种 Whisper 后端：
+
+- `faster-whisper`
+- `openai-whisper`
+
+首次使用大模型厂商接口时，请在图形界面的“翻译设置”中填写 Base URL、API Key、模型名称、目标语言、温度、批量大小、请求超时和系统提示词。点击“保存设置”后，配置会写入 `data/config.json`，下次启动会自动回填，不需要重复输入。

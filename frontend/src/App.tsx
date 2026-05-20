@@ -21,6 +21,14 @@ type SettingsForm = {
   system_prompt: string;
 };
 
+type PreviewRow = {
+  index: number;
+  start: string;
+  end: string;
+  ja_text: string;
+  translated_text: string;
+};
+
 declare global {
   interface Window {
     translateFlow?: {
@@ -58,6 +66,7 @@ function normalizeSettings(payload: Partial<Record<SettingsKey, unknown>>): Sett
 
 export function App() {
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
   const [settings, setSettings] = useState<SettingsForm>(defaultSettings);
   const [saveStatus, setSaveStatus] = useState("正在读取设置...");
   const [taskStatus, setTaskStatus] = useState("尚未添加任务");
@@ -167,6 +176,21 @@ export function App() {
     setTasks(updatedTasks);
     const failedCount = updatedTasks.filter((task) => task.status === "failed").length;
     setTaskStatus(failedCount > 0 ? `队列已响应，${failedCount} 个任务执行失败` : "队列已启动");
+    const previewTask = updatedTasks.find((task) => task.translated_srt_path);
+    if (previewTask) {
+      await loadPreview(previewTask.id);
+    }
+  }
+
+  async function loadPreview(taskId: string) {
+    const response = await fetch("http://127.0.0.1:8765/api/tasks/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task_id: taskId }),
+    });
+    if (response.ok) {
+      setPreviewRows((await response.json()) as PreviewRow[]);
+    }
   }
 
   return (
@@ -213,11 +237,20 @@ export function App() {
             <span>日语原文</span>
             <span>简体中文</span>
           </div>
-          <div className="subtitle-row">
-            <span>00:00:01,200</span>
-            <span>こんにちは</span>
-            <span>你好</span>
-          </div>
+          {previewRows.length === 0 && (
+            <div className="subtitle-row">
+              <span>00:00:01,200</span>
+              <span>こんにちは</span>
+              <span>你好</span>
+            </div>
+          )}
+          {previewRows.map((row) => (
+            <div className="subtitle-row" key={row.index}>
+              <span>{row.start}</span>
+              <span>{row.ja_text}</span>
+              <span>{row.translated_text}</span>
+            </div>
+          ))}
         </section>
 
         <section className="panel settings">

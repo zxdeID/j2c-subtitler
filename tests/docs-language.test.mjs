@@ -17,3 +17,9 @@ test("所有 Markdown 文档使用中文标题和说明", () => {
     assert.doesNotMatch(text, /^# Translate Flow/m, `${doc} README 标题仍为英文`);
   }
 });
+
+test("README 不再保留未完成项清单", () => {
+  const text = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.doesNotMatch(text, /仍在推进/);
+  assert.doesNotMatch(text, /未完成/);
+});

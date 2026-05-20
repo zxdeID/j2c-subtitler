@@ -33,6 +33,9 @@ class TaskQueue:
     def list_tasks(self) -> list[TaskRecord]:
         return list(self._tasks)
 
+    def get_task(self, task_id: str) -> TaskRecord | None:
+        return next((task for task in self._tasks if task.id == task_id), None)
+
     def start_queue(self) -> list[TaskRecord]:
         for task in self._tasks:
             if task.status == "waiting":
@@ -46,6 +49,7 @@ class TaskQueue:
                     task.stage = result.stage
                     task.progress = result.progress
                     task.ja_srt_path = result.ja_srt_path
+                    task.translated_srt_path = result.translated_srt_path
                 except RuntimeError as exc:
                     task.status = "failed"
                     task.stage = "执行失败"

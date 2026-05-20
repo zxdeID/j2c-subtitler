@@ -34,6 +34,8 @@ test("添加文件会把媒体路径提交到任务队列", () => {
 test("开始队列按钮会调用后端启动接口", () => {
   assert.ok(appSource.includes("startQueue"), "缺少开始队列处理函数");
   assert.ok(appSource.includes("/api/tasks/start"), "缺少开始队列 API 地址");
+  assert.ok(appSource.includes("/api/tasks/preview"), "缺少字幕预览 API 地址");
+  assert.ok(appSource.includes("setPreviewRows"), "缺少字幕预览状态更新");
   assert.ok(appSource.includes("开始队列"), "缺少开始队列按钮");
   assert.ok(appSource.includes("task.error"), "缺少任务错误显示");
 });

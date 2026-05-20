@@ -1,6 +1,25 @@
 import unittest
 
 from backend.app.main import create_app
+from backend.app.tasks.queue import TaskQueue
+from backend.app.tasks.runner import TaskExecutionResult
+
+
+class PreviewRunner:
+    def __init__(self, directory):
+        self.directory = directory
+
+    def run(self, source_path: str) -> TaskExecutionResult:
+        ja_path = self.directory / "sample.ja.srt"
+        zh_path = self.directory / "sample.zh-Hans.srt"
+        ja_path.write_text("1\n00:00:01,200 --> 00:00:04,000\nこんにちは\n\n", encoding="utf-8")
+        zh_path.write_text("1\n00:00:01,200 --> 00:00:04,000\n你好\n\n", encoding="utf-8")
+        return TaskExecutionResult(
+            stage="中文字幕已生成",
+            progress=100,
+            ja_srt_path=str(ja_path),
+            translated_srt_path=str(zh_path),
+        )
 
 
 class AppTests(unittest.TestCase):
@@ -53,6 +72,22 @@ class AppTests(unittest.TestCase):
 
         self.assertEqual(response[0]["status"], "failed")
         self.assertEqual(response[0]["stage"], "执行失败")
+
+    def test_post_task_preview_returns_aligned_subtitles(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            queue = TaskQueue(runner=PreviewRunner(Path(directory)))
+            app = create_app(queue=queue)
+            created = app.handle_request("POST", "/api/tasks", {"paths": ["a.mp4"]})
+            app.handle_request("POST", "/api/tasks/start", {})
+
+            response = app.handle_request("POST", "/api/tasks/preview", {"task_id": created[0]["id"]})
+
+            self.assertEqual(response[0]["start"], "00:00:01,200")
+            self.assertEqual(response[0]["ja_text"], "こんにちは")
+            self.assertEqual(response[0]["translated_text"], "你好")
 
 
 if __name__ == "__main__":

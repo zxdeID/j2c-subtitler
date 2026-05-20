@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Callable
 
 from backend.app.config.settings import AppSettings, load_settings, save_settings
+from backend.app.subtitles.srt import parse_srt
 from backend.app.tasks.queue import TaskQueue
 
 
@@ -68,5 +69,27 @@ def create_app(
     @app.route("POST", "/api/tasks/start")
     def start_tasks(_payload=None):
         return [asdict(task) for task in task_queue.start_queue()]
+
+    @app.route("POST", "/api/tasks/preview")
+    def preview_task(payload=None):
+        if not isinstance(payload, dict) or not isinstance(payload.get("task_id"), str):
+            raise ValueError("preview payload must include task_id")
+        task = task_queue.get_task(payload["task_id"])
+        if task is None:
+            raise ValueError("task not found")
+        if not task.ja_srt_path or not task.translated_srt_path:
+            raise ValueError("task subtitles are not ready")
+        ja_segments = parse_srt(Path(task.ja_srt_path).read_text(encoding="utf-8"))
+        translated_segments = parse_srt(Path(task.translated_srt_path).read_text(encoding="utf-8"))
+        return [
+            {
+                "index": ja.index,
+                "start": ja.start,
+                "end": ja.end,
+                "ja_text": ja.text,
+                "translated_text": translated.text,
+            }
+            for ja, translated in zip(ja_segments, translated_segments)
+        ]
 
     return app

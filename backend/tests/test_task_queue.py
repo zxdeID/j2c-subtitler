@@ -11,7 +11,12 @@ class SuccessfulRunner:
 
 class SrtRunner:
     def run(self, source_path: str) -> TaskExecutionResult:
-        return TaskExecutionResult(stage="日语字幕已生成", progress=60, ja_srt_path="out.ja.srt")
+        return TaskExecutionResult(
+            stage="中文字幕已生成",
+            progress=100,
+            ja_srt_path="out.ja.srt",
+            translated_srt_path="out.zh-Hans.srt",
+        )
 
 
 class TaskQueueTests(unittest.TestCase):
@@ -52,6 +57,7 @@ class TaskQueueTests(unittest.TestCase):
         tasks = queue.start_queue()
 
         self.assertEqual(tasks[0].ja_srt_path, "out.ja.srt")
+        self.assertEqual(tasks[0].translated_srt_path, "out.zh-Hans.srt")
 
 
 if __name__ == "__main__":
