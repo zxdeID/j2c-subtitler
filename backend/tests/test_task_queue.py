@@ -31,6 +31,11 @@ class WaitingRunner:
         return TaskExecutionResult(stage="已完成", progress=100)
 
 
+class BadTranslationRunner:
+    def run(self, source_path: str) -> TaskExecutionResult:
+        raise ValueError("模型没有返回 JSON")
+
+
 class TaskQueueTests(unittest.TestCase):
     def test_queue_adds_multiple_files_as_waiting_tasks(self):
         queue = TaskQueue()
@@ -91,6 +96,17 @@ class TaskQueueTests(unittest.TestCase):
         runner.release.set()
         queue.wait_until_idle(timeout=2)
         self.assertEqual(queue.list_tasks()[0].status, "completed")
+
+    def test_background_queue_reports_unexpected_runner_errors(self):
+        queue = TaskQueue(runner=BadTranslationRunner())
+        queue.add_files(["a.mp4"])
+
+        queue.start_queue_async()
+        queue.wait_until_idle(timeout=2)
+
+        task = queue.list_tasks()[0]
+        self.assertEqual(task.status, "failed")
+        self.assertIn("模型没有返回 JSON", task.error)
 
 
 if __name__ == "__main__":

@@ -64,6 +64,33 @@ class TranslationServiceTests(unittest.TestCase):
         self.assertEqual(captured["payload"]["temperature"], 0.2)
         self.assertEqual(captured["timeout"], 30)
 
+    def test_openai_provider_accepts_json_wrapped_in_markdown(self):
+        def fake_transport(url, headers, payload, timeout):
+            return {"choices": [{"message": {"content": "```json\n[\"你好\"]\n```"}}]}
+
+        provider = OpenAICompatibleTranslationProvider(
+            base_url="https://api.example.com/v1",
+            api_key="",
+            model="translator-model",
+            transport=fake_transport,
+        )
+
+        self.assertEqual(provider.translate_batch(["こんにちは"], "简体中文", "忠实翻译"), ["你好"])
+
+    def test_openai_provider_reports_non_json_model_output(self):
+        def fake_transport(url, headers, payload, timeout):
+            return {"choices": [{"message": {"content": "你好"}}]}
+
+        provider = OpenAICompatibleTranslationProvider(
+            base_url="https://api.example.com/v1",
+            api_key="",
+            model="translator-model",
+            transport=fake_transport,
+        )
+
+        with self.assertRaisesRegex(ValueError, "JSON"):
+            provider.translate_batch(["こんにちは"], "简体中文", "忠实翻译")
+
 
 if __name__ == "__main__":
     unittest.main()

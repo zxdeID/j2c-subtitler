@@ -97,7 +97,7 @@ class TaskQueue:
                 task.progress = result.progress
                 task.ja_srt_path = result.ja_srt_path
                 task.translated_srt_path = result.translated_srt_path
-        except RuntimeError as exc:
+        except Exception as exc:
             with self._lock:
                 task.status = "failed"
                 task.stage = "执行失败"

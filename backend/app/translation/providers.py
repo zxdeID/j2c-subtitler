@@ -1,4 +1,5 @@
 import json
+from json import JSONDecodeError
 from typing import Any, Callable, Protocol
 from urllib import request
 
@@ -90,9 +91,39 @@ class OpenAICompatibleTranslationProvider:
             self.timeout,
         )
         content = response["choices"][0]["message"]["content"]
-        translated = json.loads(content)
+        translated = parse_translation_json_array(content)
         if not isinstance(translated, list) or not all(isinstance(item, str) for item in translated):
             raise ValueError("translation response must be a JSON string array")
         if len(translated) != len(texts):
             raise ValueError("translation response length does not match source text length")
         return translated
+
+
+def parse_translation_json_array(content: str) -> list[Any]:
+    cleaned = content.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+
+    candidates = [cleaned]
+    array_start = cleaned.find("[")
+    array_end = cleaned.rfind("]")
+    if array_start >= 0 and array_end > array_start:
+        candidates.append(cleaned[array_start : array_end + 1])
+
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            parsed = json.loads(candidate)
+        except JSONDecodeError:
+            continue
+        if isinstance(parsed, list):
+            return parsed
+
+    preview = cleaned[:160] or "<empty>"
+    raise ValueError(f"translation model did not return a JSON array: {preview}")
