@@ -99,6 +99,10 @@ button {
   font-size: 13px;
 }
 
+.task-item .task-error {
+  color: #b42318;
+}
+
 .task-item progress {
   width: 100%;
 }

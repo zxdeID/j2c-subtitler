@@ -1,6 +1,17 @@
 import unittest
 
+from backend.app.tasks.runner import TaskExecutionResult
 from backend.app.tasks.queue import TaskQueue
+
+
+class SuccessfulRunner:
+    def run(self, source_path: str) -> TaskExecutionResult:
+        return TaskExecutionResult(stage="已完成", progress=100)
+
+
+class SrtRunner:
+    def run(self, source_path: str) -> TaskExecutionResult:
+        return TaskExecutionResult(stage="日语字幕已生成", progress=60, ja_srt_path="out.ja.srt")
 
 
 class TaskQueueTests(unittest.TestCase):
@@ -19,8 +30,28 @@ class TaskQueueTests(unittest.TestCase):
         tasks = queue.start_queue()
 
         self.assertEqual(tasks[0].status, "failed")
-        self.assertEqual(tasks[0].stage, "识别模块未接入")
-        self.assertEqual(tasks[0].error, "当前版本尚未接入 faster-whisper/ffmpeg 执行模块")
+        self.assertEqual(tasks[0].stage, "执行失败")
+        self.assertTrue("faster-whisper" in tasks[0].error or "ffmpeg" in tasks[0].error)
+
+    def test_start_queue_uses_runner_to_complete_waiting_tasks(self):
+        queue = TaskQueue(runner=SuccessfulRunner())
+        queue.add_files(["a.mp4"])
+
+        tasks = queue.start_queue()
+
+        self.assertEqual(tasks[0].status, "completed")
+        self.assertEqual(tasks[0].stage, "已完成")
+        self.assertEqual(tasks[0].progress, 100)
+        self.assertIsNone(tasks[0].ja_srt_path)
+        self.assertIsNone(tasks[0].error)
+
+    def test_start_queue_stores_runner_output_paths(self):
+        queue = TaskQueue(runner=SrtRunner())
+        queue.add_files(["a.mp4"])
+
+        tasks = queue.start_queue()
+
+        self.assertEqual(tasks[0].ja_srt_path, "out.ja.srt")
 
 
 if __name__ == "__main__":

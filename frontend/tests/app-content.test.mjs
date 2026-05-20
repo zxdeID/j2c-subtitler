@@ -26,4 +26,5 @@ test("start queue button calls backend start endpoint", () => {
   assert.ok(appSource.includes("startQueue"), "missing start queue handler");
   assert.ok(appSource.includes("/api/tasks/start"), "missing start queue API endpoint");
   assert.ok(appSource.includes("开始队列"), "missing start queue button");
+  assert.ok(appSource.includes("task.error"), "missing task error rendering");
 });

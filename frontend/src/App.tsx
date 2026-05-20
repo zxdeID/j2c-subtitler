@@ -6,6 +6,7 @@ type TaskRecord = {
   status: string;
   progress: number;
   stage: string;
+  error: string | null;
 };
 
 declare global {
@@ -144,6 +145,7 @@ export function App() {
               <article className="task-item" key={task.id}>
                 <strong>{task.source_path}</strong>
                 <span>{task.stage}</span>
+                {task.error && <span className="task-error">{task.error}</span>}
                 <progress value={task.progress} max={100} />
               </article>
             ))}

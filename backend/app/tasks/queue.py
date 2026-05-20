@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+from backend.app.tasks.runner import MediaTranscriptionRunner, TaskRunner
+
 
 @dataclass
 class TaskRecord:
@@ -10,12 +12,15 @@ class TaskRecord:
     status: str = "waiting"
     progress: int = 0
     stage: str = "等待中"
+    ja_srt_path: str | None = None
+    translated_srt_path: str | None = None
     error: str | None = None
 
 
 class TaskQueue:
-    def __init__(self):
+    def __init__(self, runner: TaskRunner | None = None):
         self._tasks: list[TaskRecord] = []
+        self._runner = runner or MediaTranscriptionRunner()
 
     def add_files(self, paths: list[str]) -> list[TaskRecord]:
         created = [
@@ -31,7 +36,18 @@ class TaskQueue:
     def start_queue(self) -> list[TaskRecord]:
         for task in self._tasks:
             if task.status == "waiting":
-                task.status = "failed"
-                task.stage = "识别模块未接入"
-                task.error = "当前版本尚未接入 faster-whisper/ffmpeg 执行模块"
+                task.status = "running"
+                task.stage = "处理中"
+                task.progress = 5
+                task.error = None
+                try:
+                    result = self._runner.run(task.source_path)
+                    task.status = "completed"
+                    task.stage = result.stage
+                    task.progress = result.progress
+                    task.ja_srt_path = result.ja_srt_path
+                except RuntimeError as exc:
+                    task.status = "failed"
+                    task.stage = "执行失败"
+                    task.error = str(exc)
         return self.list_tasks()

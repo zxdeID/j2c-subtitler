@@ -52,7 +52,7 @@ class AppTests(unittest.TestCase):
         response = app.handle_request("POST", "/api/tasks/start", {})
 
         self.assertEqual(response[0]["status"], "failed")
-        self.assertEqual(response[0]["stage"], "识别模块未接入")
+        self.assertEqual(response[0]["stage"], "执行失败")
 
 
 if __name__ == "__main__":
