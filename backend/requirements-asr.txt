@@ -1,0 +1,9 @@
+# Install at least one optional ASR backend.
+#
+# Faster Whisper:
+#   pip install -r backend/requirements-faster-whisper.txt
+#
+# OpenAI Whisper:
+#   pip install -r backend/requirements-openai-whisper.txt
+#
+# The application accepts either backend. faster-whisper is not required.
