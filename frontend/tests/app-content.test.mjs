@@ -4,27 +4,36 @@ import test from "node:test";
 
 const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 
-test("translation settings expose provider configuration fields", () => {
+test("翻译设置展示大模型厂商配置字段", () => {
   for (const label of ["Base URL", "API Key", "模型名称", "温度", "批量大小", "请求超时"]) {
-    assert.ok(appSource.includes(label), `missing settings field: ${label}`);
+    assert.ok(appSource.includes(label), `缺少设置字段：${label}`);
   }
 });
 
-test("translation settings can be saved to backend", () => {
-  assert.ok(appSource.includes("保存设置"), "missing save settings button");
-  assert.ok(appSource.includes("fetch("), "missing backend settings request");
-  assert.ok(appSource.includes("/api/settings"), "missing settings API endpoint");
+test("翻译设置可以保存到后端", () => {
+  assert.ok(appSource.includes("保存设置"), "缺少保存设置按钮");
+  assert.ok(appSource.includes("fetch("), "缺少后端设置请求");
+  assert.ok(appSource.includes("/api/settings"), "缺少设置 API 地址");
 });
 
-test("add files submits selected media paths to task queue", () => {
-  assert.ok(appSource.includes("selectMediaFiles"), "missing Electron media file selector call");
-  assert.ok(appSource.includes("/api/tasks"), "missing task queue API endpoint");
-  assert.ok(appSource.includes("setTasks"), "missing task list state update");
+test("翻译设置会在启动时从后端加载", () => {
+  assert.ok(appSource.includes("useEffect"), "缺少启动加载设置的 effect");
+  assert.ok(
+    appSource.includes('fetch("http://127.0.0.1:8765/api/settings")'),
+    "缺少设置加载请求",
+  );
+  assert.ok(appSource.includes("setSettings"), "缺少设置状态回填");
 });
 
-test("start queue button calls backend start endpoint", () => {
-  assert.ok(appSource.includes("startQueue"), "missing start queue handler");
-  assert.ok(appSource.includes("/api/tasks/start"), "missing start queue API endpoint");
-  assert.ok(appSource.includes("开始队列"), "missing start queue button");
-  assert.ok(appSource.includes("task.error"), "missing task error rendering");
+test("添加文件会把媒体路径提交到任务队列", () => {
+  assert.ok(appSource.includes("selectMediaFiles"), "缺少 Electron 文件选择调用");
+  assert.ok(appSource.includes("/api/tasks"), "缺少任务队列 API 地址");
+  assert.ok(appSource.includes("setTasks"), "缺少任务列表状态更新");
+});
+
+test("开始队列按钮会调用后端启动接口", () => {
+  assert.ok(appSource.includes("startQueue"), "缺少开始队列处理函数");
+  assert.ok(appSource.includes("/api/tasks/start"), "缺少开始队列 API 地址");
+  assert.ok(appSource.includes("开始队列"), "缺少开始队列按钮");
+  assert.ok(appSource.includes("task.error"), "缺少任务错误显示");
 });

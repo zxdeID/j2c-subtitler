@@ -1,321 +1,93 @@
-# Japanese Media Transcription Translation Implementation Plan
+# 日语音视频转录与翻译工具实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+## 目标
 
-**Goal:** Build the first runnable Electron + React + Python FastAPI skeleton for Japanese media transcription and subtitle translation, with tested subtitle, translation, configuration, and queue primitives.
+把项目推进到可一键启动、可批量添加任务、可保存大模型 API 设置，并逐步接入 Whisper 转录和字幕翻译。
 
-**Architecture:** The backend exposes local APIs and owns durable task/config/subtitle/translation behavior. The frontend is an all-Chinese React workspace launched by Electron. Electron starts the backend process and serves the UI through Vite during source-mode startup.
+## 当前技术栈
 
-**Tech Stack:** Python 3, unittest, FastAPI-compatible backend modules, Electron, React, Vite, TypeScript, Windows batch startup.
+- 桌面壳：Electron
+- 前端：React + Vite
+- 后端：Python 本地 HTTP 服务
+- 测试：Python `unittest`、Node `node:test`
+- 启动：根目录 `start.bat`
 
----
+## 已完成任务
 
-## File Structure
+### 1. 项目骨架
 
-- `backend/app/subtitles/srt.py`: parse and serialize SRT segments.
-- `backend/app/translation/service.py`: translate segment text while preserving indexes and timestamps.
-- `backend/app/translation/providers.py`: local fake provider and OpenAI-compatible provider shape.
-- `backend/app/config/settings.py`: load and save application settings.
-- `backend/app/tasks/queue.py`: in-memory sequential task queue with durable task model hooks.
-- `backend/app/main.py`: FastAPI app factory and core endpoints.
-- `backend/tests/`: pytest tests for backend behavior.
-- `frontend/src/`: React Chinese UI.
-- `desktop/main/main.js`: Electron main process and backend process launch.
-- `package.json`, `frontend/package.json`, `backend/requirements.txt`, `scripts/start.bat`: startup and dependency metadata.
+- 建立 Electron 主进程。
+- 建立 React 中文界面。
+- 建立 Python 后端服务。
+- 建立 Windows 一键启动脚本。
 
-## Task 1: Backend Package And SRT Core
+### 2. 字幕基础能力
 
-**Files:**
-- Create: `backend/app/subtitles/srt.py`
-- Create: `backend/tests/test_srt.py`
-- Create: `backend/app/__init__.py`
-- Create: `backend/app/subtitles/__init__.py`
+- 实现 SRT 解析。
+- 实现 SRT 序列化。
+- 用测试覆盖多行字幕、时间戳和序号保留。
 
-- [ ] **Step 1: Write the failing SRT tests**
+### 3. 翻译基础能力
 
-```python
-from backend.app.subtitles.srt import SubtitleSegment, parse_srt, serialize_srt
+- 实现字幕段翻译服务。
+- 翻译只替换正文，不改时间轴。
+- 实现 OpenAI-compatible provider。
 
-def test_parse_srt_reads_index_timestamps_and_multiline_text():
-    content = "1\n00:00:01,200 --> 00:00:04,000\nこんにちは\n世界\n\n"
-    assert parse_srt(content) == [
-        SubtitleSegment(index=1, start="00:00:01,200", end="00:00:04,000", text="こんにちは\n世界")
-    ]
+### 4. 设置保存
 
-def test_serialize_srt_writes_standard_blocks():
-    content = serialize_srt([
-        SubtitleSegment(index=1, start="00:00:01,200", end="00:00:04,000", text="你好")
-    ])
-    assert content == "1\n00:00:01,200 --> 00:00:04,000\n你好\n\n"
+- 后端支持 `GET /api/settings`。
+- 后端支持 `POST /api/settings`。
+- 前端保存 Base URL、API Key、模型名称、温度、批量大小、请求超时和系统提示词。
+- 前端启动时自动读取保存过的设置并回填。
+
+### 5. 批量任务
+
+- 支持 Electron 原生多选文件。
+- 前端把多个文件路径提交给后端。
+- 后端创建等待中的任务记录。
+- “开始队列”按钮调用后端启动接口。
+
+### 6. ASR 后端选择
+
+- 不把 `faster-whisper` 作为必选项。
+- 支持检测 `faster-whisper` 和普通 `openai-whisper`。
+- 优先使用 `faster-whisper`，缺失时可使用普通 Whisper。
+
+## 下一步计划
+
+### 1. 完整转录执行
+
+- 调用 Whisper 后端生成日语片段。
+- 将片段写出为 `.ja.srt`。
+- 把生成路径回写到任务记录。
+
+### 2. 翻译执行
+
+- 读取 `.ja.srt`。
+- 调用用户保存的大模型 API。
+- 写出 `.zh-Hans.srt`。
+- 保留所有时间戳和序号。
+
+### 3. 字幕预览
+
+- 从任务输出中读取日语字幕和中文字幕。
+- 在界面中按时间轴对齐预览。
+
+### 4. 错误处理
+
+- 缺少 ffmpeg 时给出明确提示。
+- 缺少 Whisper 后端时提示安装 `faster-whisper` 或 `openai-whisper`。
+- API 请求失败时展示模型、Base URL、HTTP 错误等信息。
+
+## 验证命令
+
+```powershell
+python -m unittest discover backend\tests -v
+npm.cmd --prefix frontend test
+npm.cmd run test:startup
+npm.cmd run build
 ```
 
-- [ ] **Step 2: Run tests and verify they fail**
+## 提交策略
 
-Run: `python -m unittest backend.tests.test_srt -v`
-Expected: import failure because `backend.app.subtitles.srt` does not exist.
-
-- [ ] **Step 3: Implement minimal SRT parser and serializer**
-
-```python
-from dataclasses import dataclass
-import re
-
-@dataclass(frozen=True)
-class SubtitleSegment:
-    index: int
-    start: str
-    end: str
-    text: str
-
-def parse_srt(content: str) -> list[SubtitleSegment]:
-    blocks = re.split(r"\r?\n\r?\n+", content.strip())
-    segments = []
-    for block in blocks:
-        lines = block.replace("\r\n", "\n").split("\n")
-        if len(lines) < 3:
-            continue
-        start, end = [part.strip() for part in lines[1].split("-->", 1)]
-        segments.append(SubtitleSegment(index=int(lines[0].strip()), start=start, end=end, text="\n".join(lines[2:])))
-    return segments
-
-def serialize_srt(segments: list[SubtitleSegment]) -> str:
-    return "".join(f"{segment.index}\n{segment.start} --> {segment.end}\n{segment.text}\n\n" for segment in segments)
-```
-
-- [ ] **Step 4: Run tests and verify they pass**
-
-Run: `python -m unittest backend.tests.test_srt -v`
-Expected: 2 passed.
-
-- [ ] **Step 5: Commit**
-
-Run: `git add backend && git commit -m "feat: add srt parsing core"`
-
-## Task 2: Translation Preserves Timeline
-
-**Files:**
-- Create: `backend/app/translation/providers.py`
-- Create: `backend/app/translation/service.py`
-- Create: `backend/app/translation/__init__.py`
-- Create: `backend/tests/test_translation_service.py`
-
-- [ ] **Step 1: Write failing translation tests**
-
-```python
-from backend.app.subtitles.srt import SubtitleSegment
-from backend.app.translation.providers import StaticTranslationProvider
-from backend.app.translation.service import translate_segments
-
-def test_translate_segments_preserves_index_and_timestamps():
-    source = [SubtitleSegment(index=7, start="00:00:01,000", end="00:00:02,000", text="こんにちは")]
-    provider = StaticTranslationProvider({"こんにちは": "你好"})
-    result = translate_segments(source, provider, target_language="简体中文", system_prompt="忠实翻译")
-    assert result == [SubtitleSegment(index=7, start="00:00:01,000", end="00:00:02,000", text="你好")]
-```
-
-- [ ] **Step 2: Run tests and verify they fail**
-
-Run: `python -m unittest backend.tests.test_translation_service -v`
-Expected: import failure because translation modules do not exist.
-
-- [ ] **Step 3: Implement provider protocol and translation service**
-
-```python
-from typing import Protocol
-
-class TranslationProvider(Protocol):
-    def translate_batch(self, texts: list[str], target_language: str, system_prompt: str) -> list[str]:
-        ...
-
-class StaticTranslationProvider:
-    def __init__(self, translations: dict[str, str]):
-        self._translations = translations
-
-    def translate_batch(self, texts: list[str], target_language: str, system_prompt: str) -> list[str]:
-        return [self._translations.get(text, text) for text in texts]
-```
-
-```python
-from backend.app.subtitles.srt import SubtitleSegment
-from backend.app.translation.providers import TranslationProvider
-
-def translate_segments(
-    segments: list[SubtitleSegment],
-    provider: TranslationProvider,
-    target_language: str,
-    system_prompt: str,
-    batch_size: int = 20,
-) -> list[SubtitleSegment]:
-    translated = []
-    for offset in range(0, len(segments), batch_size):
-        batch = segments[offset:offset + batch_size]
-        translated_texts = provider.translate_batch([segment.text for segment in batch], target_language, system_prompt)
-        if len(translated_texts) != len(batch):
-            raise ValueError("translation provider returned a different number of segments")
-        translated.extend(
-            SubtitleSegment(index=segment.index, start=segment.start, end=segment.end, text=text)
-            for segment, text in zip(batch, translated_texts)
-        )
-    return translated
-```
-
-- [ ] **Step 4: Run tests and verify they pass**
-
-Run: `python -m unittest backend.tests.test_translation_service -v`
-Expected: 1 passed.
-
-- [ ] **Step 5: Commit**
-
-Run: `git add backend && git commit -m "feat: preserve subtitles during translation"`
-
-## Task 3: Settings And Queue Models
-
-**Files:**
-- Create: `backend/app/config/settings.py`
-- Create: `backend/app/tasks/queue.py`
-- Create: `backend/tests/test_settings.py`
-- Create: `backend/tests/test_task_queue.py`
-
-- [ ] **Step 1: Write failing tests for config and queue**
-
-```python
-from backend.app.config.settings import AppSettings, load_settings, save_settings
-
-def test_settings_round_trip(tmp_path):
-    path = tmp_path / "config.json"
-    settings = AppSettings(translation_model="deepseek-chat", target_language="简体中文")
-    save_settings(path, settings)
-    assert load_settings(path).translation_model == "deepseek-chat"
-```
-
-```python
-from backend.app.tasks.queue import TaskQueue
-
-def test_queue_adds_multiple_files_as_waiting_tasks():
-    queue = TaskQueue()
-    tasks = queue.add_files(["a.mp4", "b.wav"])
-    assert [task.status for task in tasks] == ["waiting", "waiting"]
-    assert [task.source_path for task in tasks] == ["a.mp4", "b.wav"]
-```
-
-- [ ] **Step 2: Run tests and verify they fail**
-
-Run: `python -m unittest backend.tests.test_settings backend.tests.test_task_queue -v`
-Expected: import failures.
-
-- [ ] **Step 3: Implement minimal settings and queue**
-
-```python
-from dataclasses import asdict, dataclass
-import json
-from pathlib import Path
-
-@dataclass
-class AppSettings:
-    target_language: str = "简体中文"
-    translation_provider: str = "openai-compatible"
-    translation_model: str = ""
-    api_base_url: str = ""
-    api_key: str = ""
-    system_prompt: str = "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不增删时间轴。"
-
-def load_settings(path: Path) -> AppSettings:
-    if not path.exists():
-        return AppSettings()
-    return AppSettings(**json.loads(path.read_text(encoding="utf-8")))
-
-def save_settings(path: Path, settings: AppSettings) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(settings), ensure_ascii=False, indent=2), encoding="utf-8")
-```
-
-```python
-from dataclasses import dataclass, field
-from pathlib import Path
-from uuid import uuid4
-
-@dataclass
-class TaskRecord:
-    id: str
-    source_path: str
-    status: str = "waiting"
-    progress: int = 0
-    stage: str = "等待中"
-    error: str | None = None
-
-class TaskQueue:
-    def __init__(self):
-        self._tasks: list[TaskRecord] = []
-
-    def add_files(self, paths: list[str]) -> list[TaskRecord]:
-        created = [TaskRecord(id=str(uuid4()), source_path=str(Path(path))) for path in paths]
-        self._tasks.extend(created)
-        return created
-
-    def list_tasks(self) -> list[TaskRecord]:
-        return list(self._tasks)
-```
-
-- [ ] **Step 4: Run tests and verify they pass**
-
-Run: `python -m unittest backend.tests.test_settings backend.tests.test_task_queue -v`
-Expected: 2 passed.
-
-- [ ] **Step 5: Commit**
-
-Run: `git add backend && git commit -m "feat: add settings and task queue models"`
-
-## Task 4: App Skeleton And Startup
-
-**Files:**
-- Create: `backend/app/main.py`
-- Create: `backend/requirements.txt`
-- Create: `package.json`
-- Create: `frontend/package.json`
-- Create: `frontend/index.html`
-- Create: `frontend/src/main.tsx`
-- Create: `frontend/src/App.tsx`
-- Create: `frontend/src/styles.css`
-- Create: `desktop/main/main.js`
-- Create: `scripts/start.bat`
-
-- [ ] **Step 1: Write minimal backend route tests**
-
-```python
-from fastapi.testclient import TestClient
-from backend.app.main import create_app
-
-def test_health_endpoint_returns_ok():
-    client = TestClient(create_app())
-    assert client.get("/api/health").json() == {"status": "ok"}
-```
-
-- [ ] **Step 2: Run test and verify it fails**
-
-Run: `python -m unittest backend.tests.test_app -v`
-Expected: import failure because `backend.app.main` does not exist.
-
-- [ ] **Step 3: Implement FastAPI app and source startup files**
-
-Implement `create_app()` with `/api/health`, `/api/settings`, and `/api/tasks` skeleton endpoints. Add Electron, Vite, React, and a Windows `start.bat` that runs `npm install` only when `node_modules` is missing, then starts the app.
-
-- [ ] **Step 4: Run backend tests**
-
-Run: `python -m unittest discover backend/tests -v`
-Expected: all backend tests pass.
-
-- [ ] **Step 5: Commit**
-
-Run: `git add . && git commit -m "feat: add desktop app skeleton"`
-
-## Self-Review
-
-Spec coverage:
-
-- Multiple file task queue is covered by Task 3 and displayed by Task 4 frontend.
-- Timestamp-preserving translation is covered by Task 2.
-- SRT generation primitives are covered by Task 1.
-- GUI, Electron, and startup are covered by Task 4.
-- ASR/ffmpeg provider internals remain adapter skeleton work after this first implementation slice.
-
-The executable task steps are fully specified. The plan intentionally builds a tested skeleton before wiring real faster-whisper downloads and long-running media jobs.
+每个可验证功能独立提交。提交前必须运行相关测试和构建命令。

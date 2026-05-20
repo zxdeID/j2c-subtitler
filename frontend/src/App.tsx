@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 type TaskRecord = {
   id: string;
@@ -7,6 +7,18 @@ type TaskRecord = {
   progress: number;
   stage: string;
   error: string | null;
+};
+
+type SettingsForm = {
+  translation_provider: string;
+  api_base_url: string;
+  api_key: string;
+  translation_model: string;
+  target_language: string;
+  temperature: string;
+  batch_size: string;
+  request_timeout: string;
+  system_prompt: string;
 };
 
 declare global {
@@ -20,7 +32,7 @@ declare global {
 const defaultPrompt =
   "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略、不改写、不增删时间轴。";
 
-const defaultSettings = {
+const defaultSettings: SettingsForm = {
   translation_provider: "openai-compatible",
   api_base_url: "",
   api_key: "",
@@ -32,13 +44,51 @@ const defaultSettings = {
   system_prompt: defaultPrompt,
 };
 
-type SettingsKey = keyof typeof defaultSettings;
+type SettingsKey = keyof SettingsForm;
+
+function normalizeSettings(payload: Partial<Record<SettingsKey, unknown>>): SettingsForm {
+  return {
+    ...defaultSettings,
+    ...payload,
+    temperature: String(payload.temperature ?? defaultSettings.temperature),
+    batch_size: String(payload.batch_size ?? defaultSettings.batch_size),
+    request_timeout: String(payload.request_timeout ?? defaultSettings.request_timeout),
+  } as SettingsForm;
+}
 
 export function App() {
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
-  const [settings, setSettings] = useState(defaultSettings);
-  const [saveStatus, setSaveStatus] = useState("尚未保存");
+  const [settings, setSettings] = useState<SettingsForm>(defaultSettings);
+  const [saveStatus, setSaveStatus] = useState("正在读取设置...");
   const [taskStatus, setTaskStatus] = useState("尚未添加任务");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSettings() {
+      try {
+        const response = await fetch("http://127.0.0.1:8765/api/settings");
+        if (!response.ok) {
+          setSaveStatus("读取设置失败");
+          return;
+        }
+        const payload = await response.json();
+        if (!cancelled) {
+          setSettings(normalizeSettings(payload));
+          setSaveStatus("已加载保存的设置");
+        }
+      } catch {
+        if (!cancelled) {
+          setSaveStatus("读取设置失败，请检查后端服务");
+        }
+      }
+    }
+
+    loadSettings();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function updateSetting(key: SettingsKey, value: string) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -62,6 +112,8 @@ export function App() {
       return;
     }
 
+    const payload = await response.json();
+    setSettings(normalizeSettings(payload));
     setSaveStatus("设置已保存");
   }
 
@@ -114,11 +166,7 @@ export function App() {
     const updatedTasks = (await response.json()) as TaskRecord[];
     setTasks(updatedTasks);
     const failedCount = updatedTasks.filter((task) => task.status === "failed").length;
-    setTaskStatus(
-      failedCount > 0
-        ? `队列已响应，${failedCount} 个任务等待识别模块接入`
-        : "队列已启动",
-    );
+    setTaskStatus(failedCount > 0 ? `队列已响应，${failedCount} 个任务执行失败` : "队列已启动");
   }
 
   return (

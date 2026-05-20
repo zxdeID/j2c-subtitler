@@ -1,256 +1,83 @@
-# Japanese Media Transcription And Translation Tool Design
-
-## Goal
-
-Build a Windows-friendly desktop tool for Japanese audio and video transcription and subtitle translation. Users should be able to complete the whole workflow in a Chinese GUI: add one or more media files, configure recognition and translation, run queued tasks, preview subtitles, and save outputs without using the command line.
-
-The first version focuses on a reliable end-to-end workflow. Advanced ASR pipelines such as VAD slicing, forced alignment, ensemble transcription, and specialized JAV tuning are left as extension points.
+# 日语音视频转录与翻译工具设计文档
 
-## Approved Technical Direction
-
-Use Electron + React for the desktop application and Python FastAPI for the local backend service.
-
-Electron owns:
-
-- Application startup and shutdown.
-- Launching and monitoring the Python backend process.
-- Native file selection dialogs.
-- One-click Windows startup through a batch script.
-
-React owns:
+## 目标
 
-- The all-Chinese user interface.
-- Task queue display and controls.
-- Recognition, translation, and prompt settings.
-- Subtitle preview and save actions.
+构建一个 Windows 桌面应用。用户可以在全中文图形界面中批量添加日语音频或视频文件，生成带时间轴的日语字幕，并翻译为简体中文。
 
-Python FastAPI owns:
+## 技术方向
 
-- Media probing and audio extraction through ffmpeg.
-- Japanese ASR through faster-whisper.
-- SRT parsing, serialization, and timestamp preservation.
-- Translation provider integration.
-- Task queue execution and progress events.
-- Local configuration and per-task cache files.
+项目采用 Electron + React + Python 本地后端。
 
-## Project Layout
+- Electron 负责桌面窗口、原生文件选择、一键启动和进程管理。
+- React 负责中文界面、任务队列、翻译设置、提示词编辑和字幕预览。
+- Python 后端负责任务队列、字幕处理、ASR 执行、翻译调用和本地配置保存。
 
-```text
-desktop/
-  main/
-    electron main process and backend process management
-frontend/
-  React UI, Chinese labels, settings forms, task list, subtitle preview
-backend/
-  app/
-    api/          FastAPI routes and WebSocket events
-    asr/          faster-whisper adapter
-    media/        ffmpeg probing and extraction
-    subtitles/    SRT and later ASS handling
-    translation/  provider abstraction and implementations
-    tasks/        queue, cancellation, persistence
-    config/       settings load/save
-scripts/
-  start.bat
-data/
-  config.json
-  tasks/
-  outputs/
-```
+## 主要流程
 
-The exact file names can change during implementation, but these boundaries should remain clear.
+1. 用户双击根目录 `start.bat`。
+2. 启动脚本安装缺失依赖并构建前端。
+3. Electron 打开桌面窗口。
+4. Electron 启动 Python 后端。
+5. 用户添加一个或多个媒体文件。
+6. 文件进入任务队列。
+7. 用户配置大模型 API 和系统提示词。
+8. 点击“保存设置”后，配置写入 `data/config.json`。
+9. 下次启动时，前端自动读取并回填保存过的设置。
+10. 点击“开始队列”后，后端执行 ASR 和翻译流程。
 
-## User Workflow
+## 任务队列
 
-1. The user double-clicks `scripts/start.bat`.
-2. Electron starts, launches the Python backend, and opens the Chinese GUI.
-3. The app runs a dependency check for Python packages, ffmpeg availability, model configuration, and translation settings.
-4. The user adds one or more Japanese audio or video files.
-5. The files appear in a task queue.
-6. The user confirms recognition and translation settings.
-7. The queue runs sequentially by default.
-8. For each task, the backend extracts audio, runs faster-whisper, writes the Japanese SRT, translates subtitle text while preserving timestamps, and writes the translated SRT.
-9. The GUI shows progress, logs, and a bilingual subtitle preview.
-10. The user saves or opens the generated subtitle files from the GUI.
+首版支持一次添加多个媒体文件。任务默认顺序执行，避免多个转录任务同时抢占 CPU/GPU/内存。
 
-## Batch Task Support
+任务状态包括：
 
-The first version must support adding multiple tasks at once.
+- 等待中
+- 运行中
+- 已完成
+- 失败
 
-- The file picker allows selecting multiple media files.
-- Each selected file becomes an independent task.
-- The queue shows statuses: waiting, transcribing, translating, completed, failed, and cancelled.
-- Tasks run one at a time by default to avoid GPU and memory contention.
-- Each task has isolated output paths, logs, and translation cache.
-- Users can cancel or retry one task without affecting other queued tasks.
-- Users can clear completed tasks from the queue.
-- Future versions may add configurable concurrency, but version one keeps concurrency fixed at one.
+任务记录包括源文件路径、进度、阶段、错误信息、日语 SRT 路径和中文字幕路径。
 
-Output names are derived from the source file:
+## ASR 后端
 
-- `source-name.ja.srt`
-- `source-name.zh-Hans.srt`
+ASR 不绑定单一实现。应用支持至少两种后端：
 
-## Recognition Design
+- `faster-whisper`
+- 普通 `openai-whisper`
 
-The initial ASR backend uses faster-whisper.
+`faster-whisper` 不是必选项。如果它不存在但 `openai-whisper` 存在，应用应使用普通 Whisper。
 
-Required settings:
+转录输出为结构化字幕段，再序列化为 `.ja.srt`。
 
-- Model name or local model path.
-- Device: auto, CPU, or CUDA.
-- Compute type: auto, int8, float16, or float32.
-- Source language defaults to Japanese.
-- Output format starts with SRT.
+## 翻译模块
 
-The ASR adapter returns structured subtitle segments:
+翻译模块只修改字幕正文，不修改序号和时间戳。
 
-```json
-{
-  "index": 1,
-  "start": "00:00:01,200",
-  "end": "00:00:04,000",
-  "text": "Japanese subtitle text"
-}
-```
+支持 OpenAI-compatible 接口，包括：
 
-The implementation should hide faster-whisper details behind an adapter so later versions can add whisper.cpp, Qwen ASR, anime-whisper, VAD slicing, or forced alignment.
+- OpenAI
+- DeepSeek
+- Ollama 的 OpenAI-compatible endpoint
+- 其他兼容 `/chat/completions` 的本地或云端模型
 
-## Translation Design
+翻译设置包含 Base URL、API Key、模型名称、目标语言、温度、批量大小、请求超时和系统提示词。
 
-Translation operates on parsed subtitle segments, not raw SRT strings.
+## NSFW 内容处理
 
-Rules:
+应用允许用户自定义 system prompt，并允许完整、忠实地翻译成人或露骨内容。应用自身不做额外删改，但云模型服务商可能有自己的安全策略。若云模型拒绝，界面应提示用户改用本地模型或其他可用接口。
 
-- Only the `text` field is translated.
-- `index`, `start`, and `end` are copied from the original subtitle without modification.
-- The serializer writes the translated SRT with the original timeline.
-- The target language defaults to Simplified Chinese.
+## 启动方式
 
-Supported first-version providers:
+根目录提供 `start.bat`。用户双击即可运行。
 
-- Ollama or another OpenAI-compatible local endpoint.
-- OpenAI-compatible cloud endpoint.
-- DeepSeek through its OpenAI-compatible API shape where possible.
+该脚本会调用 `scripts/start.bat`，后者负责依赖检查、构建前端、启动本地服务和打开 Electron。
 
-Provider settings:
+## 验收标准
 
-- Provider type.
-- Base URL.
-- API key when needed.
-- Model name.
-- Temperature.
-- Batch size.
-- Request timeout.
-
-The translator batches segments and asks the model to return a JSON array with the same item count. The backend validates the response. If the response cannot be parsed or the count does not match, the backend retries and can fall back to smaller batches or single-segment translation.
-
-## Prompt And NSFW Policy
-
-The GUI includes a system prompt editor.
-
-The default prompt should request faithful, complete subtitle translation into Simplified Chinese, preserving meaning, tone, speaker intent, line order, and subtitle timing. It should not ask the model to bypass provider safety systems.
-
-The product supports translating adult or explicit content by allowing users to use their own local model or provider settings and by avoiding unnecessary censorship inside the application. Cloud providers may still reject requests according to their own policies. When that happens, the GUI should show a clear error and suggest using a local provider for content that the cloud model refuses.
-
-## GUI Design
-
-All visible UI text is Chinese.
-
-Main views:
-
-- Task view: add files, queue list, start, cancel, retry, clear completed, progress, and task logs.
-- Recognition settings: model, device, compute type, language, output format, dependency status.
-- Translation settings: provider, base URL, API key, model, target language, batch size, timeout.
-- Prompt settings: editable system prompt with reset-to-default.
-- Subtitle preview: original Japanese and translated Chinese aligned by timestamp, with save/open actions.
-
-The first screen should be the usable task workspace, not a marketing page.
-
-## Task State And Persistence
-
-Task data should be stored under `data/tasks/`.
-
-Each task records:
-
-- Source file path.
-- Output directory.
-- Current status.
-- Progress percentage and stage label.
-- Error message when failed.
-- Japanese SRT path.
-- Translated SRT path.
-- Translation cache path.
-
-Translation cache stores completed segment translations so an interrupted translation can resume without repeating finished work.
-
-ASR cancellation is treated as cancelling the active process or job. Translation cancellation saves completed batches before stopping.
-
-## Dependency Strategy
-
-The first version uses a lightweight setup model.
-
-- The app checks for ffmpeg and required Python packages.
-- Missing dependencies are surfaced in the GUI.
-- Model download or model path configuration is initiated from the GUI.
-- The initial `start.bat` supports source-mode one-click startup.
-- Packaged `.exe` support through electron-builder can be added after the development startup path is stable.
-
-## Error Handling
-
-Errors should be actionable and shown in Chinese.
-
-Examples:
-
-- ffmpeg not found.
-- ASR model missing.
-- CUDA unavailable, falling back to CPU or asking the user to change settings.
-- Translation provider request failed.
-- Translation response format invalid.
-- Output directory not writable.
-
-Backend logs can include technical details, but the GUI should summarize them in user-friendly language.
-
-## Testing Strategy
-
-Backend tests should cover:
-
-- SRT parsing and serialization.
-- Timestamp preservation during translation.
-- Translation batch validation.
-- Fallback from bad batch response to smaller batches.
-- Configuration load/save.
-- Task state transitions.
-
-Frontend tests should cover:
-
-- Queue rendering.
-- Multiple file selection result handling.
-- Settings form validation.
-- Progress and error state rendering.
-
-Integration tests should use mock ASR and mock translation providers so tests do not require large model downloads. Manual acceptance can use a short media file once the app is runnable.
-
-## Out Of Scope For Version One
-
-- Full WhisperJAV parity.
-- Forced alignment.
-- VAD-based scene splitting.
-- Ensemble ASR.
-- ASS styling beyond a later extension point.
-- Configurable parallel ASR jobs.
-- Packaged installer or standalone `.exe` before source-mode startup works reliably.
-
-## Acceptance Criteria
-
-- A user can launch the app by double-clicking a Windows batch script.
-- The GUI is fully Chinese.
-- The user can add multiple media files at once.
-- Tasks are queued and processed sequentially.
-- A Japanese SRT is generated for each media file.
-- A Simplified Chinese translated SRT is generated for each media file.
-- Translated subtitles preserve the original SRT indexes and timestamps.
-- Translation settings support local and OpenAI-compatible providers.
-- The system prompt is editable in the GUI.
-- The subtitle preview shows original and translated text aligned by timestamp.
-- The user can save or open generated subtitle files from the GUI.
+- 根目录 `start.bat` 可双击启动。
+- 图形界面为中文。
+- 可批量添加媒体文件。
+- 大模型 API 设置可保存并在下次启动时自动回填。
+- 支持 `faster-whisper` 或普通 `openai-whisper`。
+- 生成日语 SRT 时保留准确时间轴。
+- 翻译字幕时严格保留原始时间戳。
