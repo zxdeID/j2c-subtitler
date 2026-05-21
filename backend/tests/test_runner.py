@@ -88,6 +88,32 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("00:00:01,200 --> 00:00:04,000", translated)
             self.assertIn("你好", translated)
 
+    def test_runner_writes_subtitles_next_to_source_by_default(self):
+        def fake_transcriber(source_path):
+            return [{"start": 1.2, "end": 4.0, "text": "こんにちは"}]
+
+        with TemporaryDirectory() as directory:
+            source_dir = Path(directory) / "media"
+            source_dir.mkdir()
+            source = source_dir / "sample.mp4"
+            source.write_text("fake media", encoding="utf-8")
+            runner = MediaTranscriptionRunner(
+                dependency_check=DependencyCheck(
+                    ffmpeg_path="ffmpeg",
+                    has_faster_whisper=False,
+                    has_whisper=True,
+                ),
+                transcriber=fake_transcriber,
+                translation_provider=StaticTranslationProvider({"こんにちは": "你好"}),
+            )
+
+            result = runner.run(str(source))
+
+            self.assertEqual(Path(result.ja_srt_path).parent, source_dir)
+            self.assertEqual(Path(result.translated_srt_path).parent, source_dir)
+            self.assertTrue((source_dir / "sample.ja.srt").exists())
+            self.assertTrue((source_dir / "sample.zh-Hans.srt").exists())
+
     def test_runner_prefers_faster_whisper_when_both_backends_are_available(self):
         runner = MediaTranscriptionRunner(
             dependency_check=DependencyCheck(

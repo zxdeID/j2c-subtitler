@@ -47,7 +47,7 @@ class MediaTranscriptionRunner:
     def __init__(
         self,
         dependency_check: DependencyCheck | None = None,
-        output_dir: Path = Path("data/outputs"),
+        output_dir: Path | None = None,
         transcriber: Callable[[str], list[dict[str, object]]] | None = None,
         translation_provider: TranslationProvider | None = None,
         settings_path: Path = Path("data/config.json"),
@@ -84,8 +84,9 @@ class MediaTranscriptionRunner:
             for index, segment in enumerate(raw_segments, start=1)
         ]
 
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        ja_srt_path = self.output_dir / f"{source.stem}.ja.srt"
+        output_dir = self.output_dir or source.parent
+        output_dir.mkdir(parents=True, exist_ok=True)
+        ja_srt_path = output_dir / f"{source.stem}.ja.srt"
         ja_srt_path.write_text(serialize_srt(srt_segments), encoding="utf-8")
         provider = self.translation_provider or self._build_translation_provider(settings)
         translated_segments = translate_segments(
@@ -95,7 +96,7 @@ class MediaTranscriptionRunner:
             system_prompt=settings.system_prompt,
             batch_size=settings.batch_size,
         )
-        translated_srt_path = self.output_dir / f"{source.stem}.zh-Hans.srt"
+        translated_srt_path = output_dir / f"{source.stem}.zh-Hans.srt"
         translated_srt_path.write_text(serialize_srt(translated_segments), encoding="utf-8")
         return TaskExecutionResult(
             stage="中文字幕已生成",
