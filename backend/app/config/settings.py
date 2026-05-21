@@ -8,6 +8,12 @@ DEFAULT_SYSTEM_PROMPT = "请将字幕忠实、完整地翻译为简体中文，�
 
 @dataclass
 class AppSettings:
+    asr_backend: str = "auto"
+    asr_model_size: str = "small"
+    asr_quality_preset: str = "balanced"
+    asr_beam_size: int = 5
+    asr_vad_filter: bool = True
+    asr_initial_prompt: str = ""
     target_language: str = "简体中文"
     translation_provider: str = "openai-compatible"
     translation_model: str = ""

@@ -12,6 +12,12 @@ type TaskRecord = {
 };
 
 type SettingsForm = {
+  asr_backend: string;
+  asr_model_size: string;
+  asr_quality_preset: string;
+  asr_beam_size: string;
+  asr_vad_filter: boolean;
+  asr_initial_prompt: string;
   translation_provider: string;
   api_base_url: string;
   api_key: string;
@@ -45,6 +51,12 @@ const defaultPrompt =
   "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略，不改写，不增删时间轴。";
 
 const defaultSettings: SettingsForm = {
+  asr_backend: "auto",
+  asr_model_size: "small",
+  asr_quality_preset: "balanced",
+  asr_beam_size: "5",
+  asr_vad_filter: true,
+  asr_initial_prompt: "",
   translation_provider: "openai-compatible",
   api_base_url: "",
   api_key: "",
@@ -62,9 +74,11 @@ function normalizeSettings(payload: Partial<Record<SettingsKey, unknown>>): Sett
   return {
     ...defaultSettings,
     ...payload,
+    asr_beam_size: String(payload.asr_beam_size ?? defaultSettings.asr_beam_size),
     temperature: String(payload.temperature ?? defaultSettings.temperature),
     batch_size: String(payload.batch_size ?? defaultSettings.batch_size),
     request_timeout: String(payload.request_timeout ?? defaultSettings.request_timeout),
+    asr_vad_filter: Boolean(payload.asr_vad_filter ?? defaultSettings.asr_vad_filter),
   } as SettingsForm;
 }
 
@@ -115,8 +129,18 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [tasks]);
 
-  function updateSetting(key: SettingsKey, value: string) {
+  function updateSetting(key: SettingsKey, value: string | boolean) {
     setSettings((current) => ({ ...current, [key]: value }));
+  }
+
+  function applyQualityPreset(preset: string) {
+    const presetValues: Partial<SettingsForm> =
+      preset === "fast"
+        ? { asr_quality_preset: preset, asr_model_size: "base", asr_beam_size: "1", asr_vad_filter: true }
+        : preset === "high"
+          ? { asr_quality_preset: preset, asr_model_size: "medium", asr_beam_size: "7", asr_vad_filter: true }
+          : { asr_quality_preset: preset, asr_model_size: "small", asr_beam_size: "5", asr_vad_filter: true };
+    setSettings((current) => ({ ...current, ...presetValues }));
   }
 
   async function saveSettings() {
@@ -126,6 +150,7 @@ export function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...settings,
+        asr_beam_size: Number(settings.asr_beam_size),
         temperature: Number(settings.temperature),
         batch_size: Number(settings.batch_size),
         request_timeout: Number(settings.request_timeout),
@@ -296,6 +321,73 @@ export function App() {
         </section>
 
         <section className="panel settings">
+          <div className="section-title-row">
+            <h2>识别设置</h2>
+            <span>质量越高，速度越慢，首次运行可能需要下载模型</span>
+          </div>
+          <div className="settings-grid">
+            <label>
+              Whisper 后端
+              <select
+                value={settings.asr_backend}
+                onChange={(event) => updateSetting("asr_backend", event.target.value)}
+              >
+                <option value="auto">自动选择</option>
+                <option value="faster-whisper">faster-whisper</option>
+                <option value="openai-whisper">openai-whisper</option>
+              </select>
+            </label>
+            <label>
+              识别模式
+              <select
+                value={settings.asr_quality_preset}
+                onChange={(event) => applyQualityPreset(event.target.value)}
+              >
+                <option value="fast">快速</option>
+                <option value="balanced">均衡</option>
+                <option value="high">高质量</option>
+              </select>
+            </label>
+            <label>
+              模型大小
+              <select
+                value={settings.asr_model_size}
+                onChange={(event) => updateSetting("asr_model_size", event.target.value)}
+              >
+                <option value="base">base</option>
+                <option value="small">small</option>
+                <option value="medium">medium</option>
+                <option value="large-v3">large-v3</option>
+              </select>
+            </label>
+            <label>
+              Beam Size
+              <input
+                type="number"
+                min="1"
+                max="10"
+                value={settings.asr_beam_size}
+                onChange={(event) => updateSetting("asr_beam_size", event.target.value)}
+              />
+            </label>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={settings.asr_vad_filter}
+                onChange={(event) => updateSetting("asr_vad_filter", event.target.checked)}
+              />
+              VAD 过滤
+            </label>
+          </div>
+          <label className="prompt-field">
+            日语识别提示词
+            <textarea
+              value={settings.asr_initial_prompt}
+              onChange={(event) => updateSetting("asr_initial_prompt", event.target.value)}
+              placeholder="例如：日语口语、低声耳语、ASMR、角色台词、拟声词。"
+            />
+          </label>
+
           <div className="section-title-row">
             <h2>翻译设置</h2>
             <span>{saveStatus}</span>

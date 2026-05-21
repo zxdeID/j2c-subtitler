@@ -46,6 +46,16 @@ pip install -r backend\requirements-openai-whisper.txt
 
 应用会优先使用 `faster-whisper`；如果没有安装它，但安装了 `openai-whisper`，则使用普通 Whisper。
 
+## 识别质量建议
+
+图形界面的“识别设置”可以调整 Whisper 后端、模型大小、识别模式、Beam Size、VAD 过滤和日语识别提示词。
+
+- 速度优先：选择 `base`，适合快速预览，但日语低声、口语和背景音场景容易漏词。
+- 均衡默认：选择 `small`，Beam Size 为 `5`，适合多数普通视频。
+- 质量优先：选择 `medium` 或 `large-v3`，适合 ASMR、低声耳语、噪声较多或台词密集的视频，首次使用会下载更大的模型。
+
+如果转录文本已经错漏较多，翻译质量也会被拖低。建议先提高识别模型大小，再重新生成字幕。
+
 ## 当前状态
 
 已完成：

@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from backend.app.config.settings import AppSettings
 from backend.app.tasks.runner import DependencyCheck, MediaTranscriptionRunner
 from backend.app.translation.providers import StaticTranslationProvider
 
@@ -108,3 +109,74 @@ class RunnerTests(unittest.TestCase):
         )
 
         self.assertEqual(runner.select_backend(), "openai-whisper")
+
+    def test_runner_respects_manual_backend_selection(self):
+        runner = MediaTranscriptionRunner(
+            dependency_check=DependencyCheck(
+                ffmpeg_path="ffmpeg",
+                has_faster_whisper=True,
+                has_whisper=True,
+            )
+        )
+
+        self.assertEqual(runner.select_backend(AppSettings(asr_backend="openai-whisper")), "openai-whisper")
+
+    def test_faster_whisper_uses_quality_settings(self):
+        captured = {}
+
+        class FakeModel:
+            def transcribe(self, source_path, **kwargs):
+                captured["source_path"] = source_path
+                captured["kwargs"] = kwargs
+                return [type("Segment", (), {"start": 1.0, "end": 2.0, "text": "こんにちは"})()], {}
+
+        def fake_factory(model_size, device, compute_type):
+            captured["model_size"] = model_size
+            captured["device"] = device
+            captured["compute_type"] = compute_type
+            return FakeModel()
+
+        runner = MediaTranscriptionRunner(faster_whisper_model_factory=fake_factory)
+        settings = AppSettings(
+            asr_model_size="medium",
+            asr_beam_size=7,
+            asr_vad_filter=True,
+            asr_initial_prompt="これは日本語の会話です。",
+        )
+
+        segments = runner._transcribe_with_faster_whisper("sample.mp4", settings)
+
+        self.assertEqual(captured["model_size"], "medium")
+        self.assertEqual(captured["kwargs"]["language"], "ja")
+        self.assertEqual(captured["kwargs"]["beam_size"], 7)
+        self.assertTrue(captured["kwargs"]["vad_filter"])
+        self.assertEqual(captured["kwargs"]["initial_prompt"], "これは日本語の会話です。")
+        self.assertEqual(segments[0]["text"], "こんにちは")
+
+    def test_openai_whisper_uses_quality_settings(self):
+        captured = {}
+
+        class FakeModel:
+            def transcribe(self, source_path, **kwargs):
+                captured["source_path"] = source_path
+                captured["kwargs"] = kwargs
+                return {"segments": [{"start": 1.0, "end": 2.0, "text": "こんにちは"}]}
+
+        def fake_loader(model_size):
+            captured["model_size"] = model_size
+            return FakeModel()
+
+        runner = MediaTranscriptionRunner(openai_whisper_model_loader=fake_loader)
+        settings = AppSettings(
+            asr_model_size="small",
+            asr_beam_size=5,
+            asr_initial_prompt="これは日本語の会話です。",
+        )
+
+        segments = runner._transcribe_with_openai_whisper("sample.mp4", settings)
+
+        self.assertEqual(captured["model_size"], "small")
+        self.assertEqual(captured["kwargs"]["language"], "ja")
+        self.assertEqual(captured["kwargs"]["beam_size"], 5)
+        self.assertEqual(captured["kwargs"]["initial_prompt"], "これは日本語の会話です。")
+        self.assertEqual(segments[0]["text"], "こんにちは")

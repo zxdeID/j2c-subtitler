@@ -10,6 +10,14 @@ test("翻译设置展示大模型厂商配置字段", () => {
   }
 });
 
+test("识别设置展示 Whisper 质量配置字段", () => {
+  for (const label of ["识别设置", "Whisper 后端", "模型大小", "识别模式", "Beam Size", "VAD 过滤", "日语识别提示词"]) {
+    assert.ok(appSource.includes(label), `缺少识别设置字段：${label}`);
+  }
+  assert.ok(appSource.includes("asr_model_size"), "缺少模型大小状态字段");
+  assert.ok(appSource.includes("asr_initial_prompt"), "缺少识别提示词状态字段");
+});
+
 test("翻译设置可以保存到后端", () => {
   assert.ok(appSource.includes("保存设置"), "缺少保存设置按钮");
   assert.ok(appSource.includes("fetch("), "缺少后端设置请求");

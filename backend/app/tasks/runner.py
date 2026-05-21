@@ -4,10 +4,10 @@ from pathlib import Path
 import shutil
 from typing import Callable, Protocol
 
+from backend.app.config.settings import AppSettings, load_settings
 from backend.app.subtitles.srt import SubtitleSegment, serialize_srt
 from backend.app.translation.providers import OpenAICompatibleTranslationProvider, TranslationProvider
 from backend.app.translation.service import translate_segments
-from backend.app.config.settings import AppSettings, load_settings
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,7 @@ class TaskRunner(Protocol):
 
 class MissingAsrRunner:
     def run(self, source_path: str) -> TaskExecutionResult:
-        raise RuntimeError("当前版本尚未接入 faster-whisper/ffmpeg 执行模块")
+        raise RuntimeError("转录模块尚未安装，请安装 faster-whisper/openai-whisper 和 ffmpeg")
 
 
 @dataclass(frozen=True)
@@ -51,24 +51,29 @@ class MediaTranscriptionRunner:
         transcriber: Callable[[str], list[dict[str, object]]] | None = None,
         translation_provider: TranslationProvider | None = None,
         settings_path: Path = Path("data/config.json"),
+        faster_whisper_model_factory: Callable[[str, str, str], object] | None = None,
+        openai_whisper_model_loader: Callable[[str], object] | None = None,
     ):
         self.dependency_check = dependency_check
         self.output_dir = output_dir
         self.transcriber = transcriber
         self.translation_provider = translation_provider
         self.settings_path = settings_path
+        self.faster_whisper_model_factory = faster_whisper_model_factory
+        self.openai_whisper_model_loader = openai_whisper_model_loader
 
     def run(self, source_path: str) -> TaskExecutionResult:
         dependencies = self.dependency_check or check_dependencies()
         if not dependencies.ffmpeg_path:
-            raise RuntimeError("未检测到 ffmpeg，请先安装或配置 ffmpeg")
+            raise RuntimeError("未检测到 ffmpeg，请先安装并加入 PATH")
         if not dependencies.has_faster_whisper and not dependencies.has_whisper:
-            raise RuntimeError("未检测到 faster-whisper 或 openai-whisper，请先安装任意一种 Python 依赖")
+            raise RuntimeError("未检测到 faster-whisper 或 openai-whisper，请先安装 Python 依赖")
         source = Path(source_path)
         if not source.exists():
-            raise RuntimeError(f"源文件不存在：{source_path}")
+            raise RuntimeError(f"媒体文件不存在：{source_path}")
 
-        raw_segments = self._transcribe(source_path)
+        settings = load_settings(self.settings_path)
+        raw_segments = self._transcribe(source_path, settings)
         srt_segments = [
             SubtitleSegment(
                 index=index,
@@ -82,7 +87,6 @@ class MediaTranscriptionRunner:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         ja_srt_path = self.output_dir / f"{source.stem}.ja.srt"
         ja_srt_path.write_text(serialize_srt(srt_segments), encoding="utf-8")
-        settings = load_settings(self.settings_path)
         provider = self.translation_provider or self._build_translation_provider(settings)
         translated_segments = translate_segments(
             srt_segments,
@@ -102,7 +106,7 @@ class MediaTranscriptionRunner:
 
     def _build_translation_provider(self, settings: AppSettings) -> TranslationProvider:
         if not settings.api_base_url or not settings.translation_model:
-            raise RuntimeError("请先保存大模型 Base URL 和模型名称")
+            raise RuntimeError("请先保存翻译设置：Base URL 和模型名称不能为空")
         return OpenAICompatibleTranslationProvider(
             base_url=settings.api_base_url,
             api_key=settings.api_key,
@@ -111,35 +115,60 @@ class MediaTranscriptionRunner:
             timeout=settings.request_timeout,
         )
 
-    def _transcribe(self, source_path: str) -> list[dict[str, object]]:
+    def _transcribe(self, source_path: str, settings: AppSettings) -> list[dict[str, object]]:
         if self.transcriber:
             return self.transcriber(source_path)
 
-        if self.select_backend() == "faster-whisper":
-            return self._transcribe_with_faster_whisper(source_path)
-        return self._transcribe_with_openai_whisper(source_path)
+        if self.select_backend(settings) == "faster-whisper":
+            return self._transcribe_with_faster_whisper(source_path, settings)
+        return self._transcribe_with_openai_whisper(source_path, settings)
 
-    def select_backend(self) -> str:
+    def select_backend(self, settings: AppSettings | None = None) -> str:
+        settings = settings or AppSettings()
+        if settings.asr_backend != "auto":
+            return settings.asr_backend
+
         dependencies = self.dependency_check or check_dependencies()
         if dependencies.has_faster_whisper:
             return "faster-whisper"
         return "openai-whisper"
 
-    def _transcribe_with_faster_whisper(self, source_path: str) -> list[dict[str, object]]:
-        from faster_whisper import WhisperModel
+    def _transcribe_with_faster_whisper(self, source_path: str, settings: AppSettings) -> list[dict[str, object]]:
+        factory = self.faster_whisper_model_factory
+        if factory is None:
+            from faster_whisper import WhisperModel
 
-        model = WhisperModel("base", device="auto", compute_type="auto")
-        segments, _info = model.transcribe(source_path, language="ja")
+            factory = WhisperModel
+
+        model = factory(settings.asr_model_size, device="auto", compute_type="auto")
+        transcribe_options = {
+            "language": "ja",
+            "beam_size": settings.asr_beam_size,
+            "vad_filter": settings.asr_vad_filter,
+        }
+        if settings.asr_initial_prompt.strip():
+            transcribe_options["initial_prompt"] = settings.asr_initial_prompt.strip()
+        segments, _info = model.transcribe(source_path, **transcribe_options)
         return [
             {"start": segment.start, "end": segment.end, "text": segment.text}
             for segment in segments
         ]
 
-    def _transcribe_with_openai_whisper(self, source_path: str) -> list[dict[str, object]]:
-        import whisper
+    def _transcribe_with_openai_whisper(self, source_path: str, settings: AppSettings) -> list[dict[str, object]]:
+        loader = self.openai_whisper_model_loader
+        if loader is None:
+            import whisper
 
-        model = whisper.load_model("base")
-        result = model.transcribe(source_path, language="ja")
+            loader = whisper.load_model
+
+        model = loader(settings.asr_model_size)
+        transcribe_options = {
+            "language": "ja",
+            "beam_size": settings.asr_beam_size,
+        }
+        if settings.asr_initial_prompt.strip():
+            transcribe_options["initial_prompt"] = settings.asr_initial_prompt.strip()
+        result = model.transcribe(source_path, **transcribe_options)
         return [
             {"start": segment["start"], "end": segment["end"], "text": segment["text"]}
             for segment in result["segments"]
