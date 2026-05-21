@@ -41,6 +41,7 @@ declare global {
   interface Window {
     translateFlow?: {
       selectMediaFiles: () => Promise<string[]>;
+      saveSubtitleFile: (sourcePath: string, suggestedName: string) => Promise<{ canceled: boolean; filePath?: string }>;
     };
   }
 }
@@ -88,6 +89,7 @@ export function App() {
   const [settings, setSettings] = useState<SettingsForm>(defaultSettings);
   const [saveStatus, setSaveStatus] = useState("正在读取设置...");
   const [taskStatus, setTaskStatus] = useState("等待添加任务");
+  const [exportStatus, setExportStatus] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -136,10 +138,10 @@ export function App() {
   function applyQualityPreset(preset: string) {
     const presetValues: Partial<SettingsForm> =
       preset === "fast"
-        ? { asr_quality_preset: preset, asr_model_size: "base", asr_beam_size: "1", asr_vad_filter: true }
+        ? { asr_quality_preset: preset, asr_beam_size: "1", asr_vad_filter: true }
         : preset === "high"
-          ? { asr_quality_preset: preset, asr_model_size: "medium", asr_beam_size: "7", asr_vad_filter: true }
-          : { asr_quality_preset: preset, asr_model_size: "small", asr_beam_size: "5", asr_vad_filter: true };
+          ? { asr_quality_preset: preset, asr_beam_size: "7", asr_vad_filter: true }
+          : { asr_quality_preset: preset, asr_beam_size: "5", asr_vad_filter: true };
     setSettings((current) => ({ ...current, ...presetValues }));
   }
 
@@ -260,6 +262,23 @@ export function App() {
     }
   }
 
+  async function exportSubtitleFile(sourcePath: string | null, label: string) {
+    if (!sourcePath) {
+      setExportStatus("字幕文件尚未生成");
+      return;
+    }
+    if (!window.translateFlow?.saveSubtitleFile) {
+      setExportStatus("请在桌面应用中导出字幕文件");
+      return;
+    }
+
+    const suggestedName = sourcePath.split(/[\\/]/).pop() || `${label}.srt`;
+    const result = await window.translateFlow.saveSubtitleFile(sourcePath, suggestedName);
+    setExportStatus(result.canceled ? "已取消导出" : `已导出：${result.filePath}`);
+  }
+
+  const exportTask = tasks.find((task) => task.translated_srt_path || task.ja_srt_path);
+
   return (
     <main className="app-shell">
       <section className="toolbar">
@@ -298,7 +317,26 @@ export function App() {
         </aside>
 
         <section className="panel preview">
-          <h2>字幕预览</h2>
+          <div className="section-title-row">
+            <h2>字幕预览</h2>
+            <span>{exportStatus}</span>
+          </div>
+          <div className="actions subtitle-actions">
+            <button
+              type="button"
+              disabled={!exportTask?.ja_srt_path}
+              onClick={() => exportSubtitleFile(exportTask?.ja_srt_path ?? null, "日语字幕")}
+            >
+              导出日语 SRT
+            </button>
+            <button
+              type="button"
+              disabled={!exportTask?.translated_srt_path}
+              onClick={() => exportSubtitleFile(exportTask?.translated_srt_path ?? null, "中文字幕")}
+            >
+              导出中文 SRT
+            </button>
+          </div>
           <div className="subtitle-row header">
             <span>时间轴</span>
             <span>日语原文</span>

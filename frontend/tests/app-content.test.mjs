@@ -47,3 +47,17 @@ test("开始队列按钮会调用后端启动接口", () => {
   assert.ok(appSource.includes("开始队列"), "缺少开始队列按钮");
   assert.ok(appSource.includes("task.error"), "缺少任务错误显示");
 });
+test("asr quality preset does not overwrite manually selected model size", () => {
+  assert.ok(appSource.includes("applyQualityPreset"), "missing quality preset handler");
+  assert.ok(
+    !appSource.includes("asr_quality_preset: preset, asr_model_size"),
+    "quality preset should not force model size back to medium",
+  );
+});
+
+test("completed subtitles can be exported from the desktop app", () => {
+  assert.ok(appSource.includes("exportSubtitleFile"), "missing subtitle export handler");
+  assert.ok(appSource.includes("saveSubtitleFile"), "missing desktop save bridge");
+  assert.ok(appSource.includes("导出日语 SRT"), "missing Japanese SRT export button");
+  assert.ok(appSource.includes("导出中文 SRT"), "missing translated SRT export button");
+});

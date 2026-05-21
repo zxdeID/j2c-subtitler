@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const { spawn } = require("child_process");
+const fs = require("fs/promises");
 const path = require("path");
 
 let backendProcess;
@@ -43,6 +44,29 @@ app.whenReady().then(() => {
     });
 
     return result.canceled ? [] : result.filePaths;
+  });
+
+  ipcMain.handle("save-subtitle-file", async (_event, payload) => {
+    const sourcePath = payload?.sourcePath;
+    if (!sourcePath) {
+      return { canceled: true };
+    }
+
+    const result = await dialog.showSaveDialog({
+      title: "保存字幕文件",
+      defaultPath: payload?.suggestedName || path.basename(sourcePath),
+      filters: [
+        { name: "SRT 字幕", extensions: ["srt"] },
+        { name: "所有文件", extensions: ["*"] },
+      ],
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+
+    await fs.copyFile(sourcePath, result.filePath);
+    return { canceled: false, filePath: result.filePath };
   });
 
   startBackend();

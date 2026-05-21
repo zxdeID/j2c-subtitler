@@ -25,6 +25,11 @@ button {
   padding: 8px 14px;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .app-shell {
   min-height: 100vh;
   padding: 24px;
@@ -111,6 +116,11 @@ button {
   display: flex;
   gap: 8px;
   margin-top: 14px;
+}
+
+.subtitle-actions {
+  margin-bottom: 12px;
+  margin-top: 0;
 }
 
 .preview {
