@@ -6,6 +6,22 @@ from backend.app.tasks.queue import TaskQueue
 from backend.app.tasks.runner import TaskExecutionResult
 
 
+class InMemorySecretStore:
+    """可注入的密钥存储替身，避免测试污染系统凭据库。"""
+
+    def __init__(self):
+        self._store: dict[str, str] = {}
+
+    def get(self, key: str) -> str:
+        return self._store.get(key, "")
+
+    def set(self, key: str, value: str) -> None:
+        if value:
+            self._store[key] = value
+        elif key in self._store:
+            del self._store[key]
+
+
 class PreviewRunner:
     def __init__(self, directory):
         self.directory = directory
@@ -47,7 +63,8 @@ class AppTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             config_path = Path(directory) / "config.json"
-            app = create_app(config_path=config_path)
+            secrets = InMemorySecretStore()
+            app = create_app(config_path=config_path, secret_store=secrets)
 
             response = app.handle_request(
                 "POST",
@@ -66,7 +83,14 @@ class AppTests(unittest.TestCase):
             )
 
             self.assertEqual(response["api_base_url"], "https://api.deepseek.com/v1")
-            self.assertEqual(app.handle_request("GET", "/api/settings")["translation_model"], "deepseek-chat")
+            self.assertEqual(
+                app.handle_request("GET", "/api/settings")["translation_model"], "deepseek-chat"
+            )
+            # api_key 经由 secret_store 读取，且未落盘到 config.json
+            self.assertEqual(
+                app.handle_request("GET", "/api/settings")["api_key"], "sk-test"
+            )
+            self.assertNotIn("sk-test", config_path.read_text(encoding="utf-8"))
 
     def test_post_tasks_adds_multiple_files_to_queue(self):
         app = create_app()

@@ -42,6 +42,7 @@ declare global {
     translateFlow?: {
       selectMediaFiles: () => Promise<string[]>;
       saveSubtitleFile: (sourcePath: string, suggestedName: string) => Promise<{ canceled: boolean; filePath?: string }>;
+      getApiToken: () => Promise<string>;
     };
   }
 }
@@ -50,6 +51,17 @@ const apiBase = "http://127.0.0.1:8765";
 
 const defaultPrompt =
   "请将字幕忠实、完整地翻译为简体中文，保留语气和含义，不省略，不改写，不增删时间轴。";
+
+// 本机后端鉴权 token，由 Electron 主进程经 preload 注入；浏览器访问时为空。
+let apiToken = "";
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (apiToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${apiToken}`);
+  }
+  return fetch(`${apiBase}${path}`, { ...init, headers });
+}
 
 const defaultSettings: SettingsForm = {
   asr_backend: "auto",
@@ -96,7 +108,11 @@ export function App() {
 
     async function loadSettings() {
       try {
-        const response = await fetch(`${apiBase}/api/settings`);
+        // 从 Electron 主进程获取本机后端鉴权 token
+        if (window.translateFlow?.getApiToken) {
+          apiToken = await window.translateFlow.getApiToken();
+        }
+        const response = await apiFetch("/api/settings");
         if (!response.ok) {
           setSaveStatus("读取设置失败");
           return;
@@ -147,7 +163,7 @@ export function App() {
 
   async function saveSettings() {
     setSaveStatus("正在保存...");
-    const response = await fetch(`${apiBase}/api/settings`, {
+    const response = await apiFetch("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -181,7 +197,7 @@ export function App() {
       return;
     }
 
-    const response = await fetch(`${apiBase}/api/tasks`, {
+    const response = await apiFetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paths }),
@@ -204,7 +220,7 @@ export function App() {
     }
 
     setTaskStatus("已提交后台任务，正在转录，首次运行可能需要下载模型...");
-    const response = await fetch(`${apiBase}/api/tasks/start`, {
+    const response = await apiFetch("/api/tasks/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
@@ -221,7 +237,7 @@ export function App() {
   }
 
   async function refreshTasks() {
-    const response = await fetch(`${apiBase}/api/tasks`);
+    const response = await apiFetch("/api/tasks");
     if (!response.ok) {
       setTaskStatus("刷新任务状态失败，请确认后端仍在运行");
       return;
@@ -252,7 +268,7 @@ export function App() {
   }
 
   async function loadPreview(taskId: string) {
-    const response = await fetch(`${apiBase}/api/tasks/preview`, {
+    const response = await apiFetch("/api/tasks/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ task_id: taskId }),
